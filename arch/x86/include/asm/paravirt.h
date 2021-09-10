@@ -501,6 +501,13 @@ static inline void __set_fixmap(unsigned /* enum fixed_addresses */ idx,
 	pv_ops.mmu.set_fixmap(idx, phys, flags);
 }
 
+#ifdef CONFIG_X86_VSYSCALL_EMULATION
+static inline void __set_vsyscall_page(phys_addr_t phys, pgprot_t flags)
+{
+	pv_ops.mmu.set_vsyscall_page(phys, flags);
+}
+#endif
+
 static __always_inline unsigned long arch_local_save_flags(void)
 {
 	return PVOP_ALT_CALLEE0(unsigned long, pv_ops, irq.save_fl, "pushf; pop %%rax",
