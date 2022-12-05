@@ -23,6 +23,7 @@
 #include "error.h"
 #include "../string.h"
 #include "efi.h"
+#include <asm/kaslr.h>
 
 #include <generated/compile.h>
 #include <generated/utsversion.h>
@@ -902,7 +903,10 @@ void choose_random_location(unsigned long input,
 
 
 	/* Pick random virtual address starting from LOAD_PHYSICAL_ADDR. */
-	if (IS_ENABLED(CONFIG_X86_64))
+	if (IS_ENABLED(CONFIG_X86_64)) {
 		random_addr = find_random_virt_addr(LOAD_PHYSICAL_ADDR, output_size);
+		if (IS_ENABLED(CONFIG_EXTENDED_RANDOMIZE_BASE))
+			random_addr += kaslr_pie_offset("PIE slot");
+	}
 	*virt_addr = random_addr;
 }

@@ -754,6 +754,8 @@ static efi_status_t efi_decompress_kernel(unsigned long *kernel_entry,
 
 		virt_addr += (range * seed[1]) >> 32;
 		virt_addr &= ~(CONFIG_PHYSICAL_ALIGN - 1);
+		if (IS_ENABLED(CONFIG_EXTENDED_RANDOMIZE_BASE))
+			virt_addr += kaslr_pie_offset("EFI PIE slot");
 
 		/*
 		 * Older Dell systems with AMI UEFI firmware v2.0 may hang

@@ -2,6 +2,12 @@
 #ifndef _ASM_KASLR_H_
 #define _ASM_KASLR_H_
 
+#ifdef CONFIG_EXTENDED_RANDOMIZE_BASE
+unsigned long kaslr_pie_offset(const char *purpose);
+#else
+static inline unsigned long kaslr_pie_offset(const char *purpose) { return 0; }
+#endif
+
 unsigned long kaslr_get_random_long(const char *purpose);
 
 #ifdef CONFIG_RANDOMIZE_MEMORY
