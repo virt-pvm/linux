@@ -184,6 +184,17 @@ endif
         KBUILD_RUSTFLAGS += -Cno-redzone=y
         KBUILD_RUSTFLAGS += -Ccode-model=kernel
 
+        ifeq ($(CONFIG_X86_PIE),y)
+                PIE_CFLAGS-y := -fpie -mcmodel=small \
+                                -include $(srctree)/include/linux/hidden.h
+
+                PIE_CFLAGS-$(CONFIG_CC_IS_GCC) += $(call cc-option.-mdirect-extern-access)
+                PIE_CFLAGS-$(CONFIG_CC_IS_CLANG) += -fdirect-access-external-data
+
+                KBUILD_CFLAGS_KERNEL += $(PIE_CFLAGS-y)
+                KBUILD_CFLAGS_MODULE += $(PIE_CFLAGS-y)
+        endif
+
         percpu_seg := gs
 endif
 
@@ -247,6 +258,12 @@ export PADDING_RUSTFLAGS
 endif
 
 KBUILD_LDFLAGS += -m elf_$(UTS_MACHINE)
+
+ifdef CONFIG_X86_PIE
+ldflags-pie-$(CONFIG_LD_IS_LLD)	:= --apply-dynamic-relocs
+ldflags-pie-$(CONFIG_LD_IS_BFD)	:= -z call-nop=suffix-nop
+LDFLAGS_vmlinux			+= --pie -z text $(ldflags-pie-y)
+endif
 
 #
 # The 64-bit kernel must be aligned to 2MB.  Pass -z max-page-size=0x200000 to

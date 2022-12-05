@@ -40,15 +40,30 @@ config X86_64
 
 config FORCE_DYNAMIC_FTRACE
 	def_bool y
-	depends on X86_32
+	depends on X86_32 || X86_PIE
 	depends on FUNCTION_TRACER
 	select DYNAMIC_FTRACE
 	help
 	  We keep the static function tracing (!DYNAMIC_FTRACE) around
 	  in order to test the non static function tracing in the
 	  generic code, as other architectures still use it. But we
-	  only need to keep it around for x86_64. No need to keep it
-	  for x86_32. For x86_32, force DYNAMIC_FTRACE.
+	  only need to keep it around for x86_64 when PIE is disabled.
+	  No need to keep it for x86_32. For x86_32, force DYNAMIC_FTRACE.
+	  To avoid adding more updates to !DYNAMIC_FTRACE code, force
+	  DYNAMIC_FTRACE when PIE is enabled.
+
+config CC_HAS_INDIRECT_FTRACE_CALL
+	bool
+	depends on X86_PIE
+	depends on DYNAMIC_FTRACE
+	depends on CC_IS_GCC
+	default $(success,$(srctree)/scripts/gcc-x86_64-PIE-has-indirect-ftrace.sh $(CC))
+	help
+	  Before GCC 14, the compiler would generate a 6-byte GOT indirect
+	  call for ftrace, which is incompatible with the default ftrace nop
+	  patching. So we need to patch the indirect GOT call as a 5-byte nop
+	  followed a 1-byte nop to preserve the previous 5-byte format as before.
+
 #
 # Arch settings
 #
@@ -219,7 +234,7 @@ config X86
 	select HAVE_CMPXCHG_LOCAL
 	select HAVE_CONTEXT_TRACKING_USER		if X86_64
 	select HAVE_CONTEXT_TRACKING_USER_OFFSTACK	if HAVE_CONTEXT_TRACKING_USER
-	select HAVE_C_RECORDMCOUNT
+	select HAVE_C_RECORDMCOUNT		if !X86_PIE
 	select HAVE_OBJTOOL_MCOUNT		if HAVE_OBJTOOL
 	select HAVE_OBJTOOL_NOP_MCOUNT		if HAVE_OBJTOOL_MCOUNT
 	select HAVE_BUILDTIME_MCOUNT_SORT
@@ -2079,6 +2094,16 @@ config RELOCATABLE
 	  it has been loaded at and the compile time physical address
 	  (CONFIG_PHYSICAL_START) is used as the minimum location.
 
+config X86_PIE
+	bool "Build a PIE kernel"
+	default n
+	depends on X86_64
+	select ARCH_HAS_RELR
+	select RELOCATABLE
+	help
+	  This builds a PIE kernel image that could be put at any
+	  virtual address.
+
 config RANDOMIZE_BASE
 	bool "Randomize the address of the kernel image (KASLR)"
 	depends on RELOCATABLE
@@ -2114,10 +2139,22 @@ config RANDOMIZE_BASE
 
 	  If unsure, say Y.
 
+config EXTENDED_RANDOMIZE_BASE
+	bool "Randomize the address of the kernel image (PIE)"
+	default y
+	depends on X86_PIE && RANDOMIZE_BASE
+	help
+	  This packs kernel image, module area and fixmap area as a
+	  whole, and allows it to be randomized in top 512G of virtual
+	  address space when PIE is enabled.
+
+	  If unsure, say Y.
+
 # Relocation on x86 needs some additional build support
 config X86_NEED_RELOCS
 	def_bool y
 	depends on RANDOMIZE_BASE || (X86_32 && RELOCATABLE)
+	depends on !X86_PIE
 	select ARCH_VMLINUX_NEEDS_RELOCS
 
 config PHYSICAL_ALIGN
