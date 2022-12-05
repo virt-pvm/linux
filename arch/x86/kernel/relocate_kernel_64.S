@@ -39,6 +39,9 @@ SYM_DATA(kexec_va_control_page, .quad 0)
 SYM_DATA(kexec_pa_table_page, .quad 0)
 SYM_DATA(kexec_pa_swap_page, .quad 0)
 SYM_DATA_LOCAL(pa_backup_pages_map, .quad 0)
+#ifdef CONFIG_KEXEC_JUMP
+SYM_DATA_LOCAL(kexec_saved_context, .quad saved_context)
+#endif
 SYM_DATA(kexec_debug_8250_mmio32, .quad 0)
 SYM_DATA(kexec_debug_8250_port, .word 0)
 
@@ -319,8 +322,8 @@ SYM_CODE_START_LOCAL_NOALIGN(virtual_mapped)
 
 #ifdef CONFIG_KEXEC_JUMP
 	/* Saved in save_processor_state. */
-	movq    $saved_context, %rax
-	lgdt    saved_context_gdt_desc(%rax)
+	movq	kexec_saved_context(%rip), %rax
+	lgdt	saved_context_gdt_desc(%rax)
 #endif
 
 	/* relocate_kernel() returns the re-entry point for next time */
