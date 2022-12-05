@@ -6,8 +6,11 @@
  * kernel starts. This file is included in the compressed kernel and
  * normally linked in the regular.
  */
+#include <linux/array_size.h>
+#include <linux/sizes.h>
 #include <asm/asm.h>
 #include <asm/kaslr.h>
+#include <asm/page_types.h>
 #include <asm/tsc.h>
 #include <asm/archrandom.h>
 #include <asm/e820/api.h>
@@ -96,3 +99,58 @@ unsigned long kaslr_get_random_long(const char *purpose)
 
 	return random;
 }
+
+#ifdef CONFIG_EXTENDED_RANDOMIZE_BASE
+struct kernel_image_range {
+	unsigned long start;
+	unsigned long end;	/* inclusive */
+};
+
+/*
+ * Use the unused ranges in the top 512 GiB for the kernel image.
+ * See Documentation/arch/x86/x86_64/mm.rst.
+ */
+static const struct kernel_image_range kernel_image_ranges[] = {
+	{
+		.start = 0xffffff8000000000UL,
+		.end   = 0xffffffeeffffffffUL,
+	},
+	{
+		.start = 0xffffffff00000000UL,
+		.end   = 0xffffffffffffffffUL,
+	},
+};
+
+static unsigned long kernel_image_slots(const struct kernel_image_range *range)
+{
+	unsigned long puds = (range->end - range->start + 1) / SZ_1G;
+
+	/* Leave one PUD after the kernel image for modules and fixmap. */
+	return puds > 1 ? puds - 1 : 0;
+}
+
+unsigned long kaslr_pie_offset(const char *purpose)
+{
+	unsigned long total = 0, slot;
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(kernel_image_ranges); i++)
+		total += kernel_image_slots(&kernel_image_ranges[i]);
+
+	if (!total)
+		return 0;
+
+	slot = kaslr_get_random_long(purpose) % total;
+	for (i = 0; i < ARRAY_SIZE(kernel_image_ranges); i++) {
+		const struct kernel_image_range *range = &kernel_image_ranges[i];
+		unsigned long slots = kernel_image_slots(range);
+
+		if (slot < slots)
+			return range->start + slot * SZ_1G - __START_KERNEL_map;
+
+		slot -= slots;
+	}
+
+	return 0;
+}
+#endif
