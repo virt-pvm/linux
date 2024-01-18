@@ -72,6 +72,10 @@ static inline bool pvm_kernel_layout_relocate(void)
 }
 #endif /* CONFIG_PVM_GUEST */
 
+void entry_SYSCALL_64_pvm(void);
+void pvm_user_event_entry(void);
+void pvm_retu_rip(void);
+__visible noinstr void pvm_event(struct pt_regs *regs, u32 vector, u32 errcode);
 #endif /* !__ASSEMBLER__ */
 
 #endif /* _ASM_X86_PVM_PARA_H */
