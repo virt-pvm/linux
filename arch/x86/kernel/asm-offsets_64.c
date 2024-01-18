@@ -4,6 +4,7 @@
 #endif
 
 #include <asm/ia32.h>
+#include <asm/pvm_para.h>
 
 #if defined(CONFIG_KVM_GUEST)
 #include <asm/kvm_para.h>
@@ -53,6 +54,23 @@ int main(void)
 	ENTRY(gdt_desc);
 	BLANK();
 #undef ENTRY
+
+#ifdef CONFIG_PVM_GUEST
+#define ENTRY(entry) OFFSET(PVCS_ ## entry, pvm_vcpu_struct, entry)
+	ENTRY(event_flags);
+	ENTRY(cr2);
+	ENTRY(event_errcode);
+	ENTRY(event_vector);
+	ENTRY(user_cs);
+	ENTRY(user_ss);
+	ENTRY(user_gsbase);
+	ENTRY(eflags);
+	ENTRY(rip);
+	ENTRY(rcx);
+	ENTRY(r11);
+	BLANK();
+#undef ENTRY
+#endif
 
 	return 0;
 }
