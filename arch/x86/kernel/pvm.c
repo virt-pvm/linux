@@ -164,6 +164,14 @@ static idtentry_t pvm_sysvec_table[NR_SYSTEM_VECTORS] __ro_after_init = {
 #endif
 };
 
+void __init pvm_install_sysvec(unsigned int sysvec, const idtentry_t handler)
+{
+	if (WARN_ON_ONCE(sysvec < FIRST_SYSTEM_VECTOR))
+		return;
+	if (!WARN_ON_ONCE(pvm_sysvec_table[sysvec - FIRST_SYSTEM_VECTOR]))
+		pvm_sysvec_table[sysvec - FIRST_SYSTEM_VECTOR] = handler;
+}
+
 static __always_inline void pvm_handle_sysvec(struct pt_regs *regs, unsigned long vector)
 {
 	unsigned int index = array_index_nospec(vector - FIRST_SYSTEM_VECTOR,
