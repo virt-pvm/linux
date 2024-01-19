@@ -14,6 +14,7 @@
 #include <uapi/asm/kvm_para.h>
 
 void pvm_relocate_kernel(struct boot_params *bp);
+bool __init pvm_kernel_layout_relocate(void);
 
 static inline void pvm_cpuid(unsigned int *eax, unsigned int *ebx,
 			     unsigned int *ecx, unsigned int *edx)
@@ -65,6 +66,10 @@ static inline bool pvm_detect(void)
 	return true;
 }
 #else
+static inline bool pvm_kernel_layout_relocate(void)
+{
+	return false;
+}
 #endif /* CONFIG_PVM_GUEST */
 
 #endif /* !__ASSEMBLER__ */
