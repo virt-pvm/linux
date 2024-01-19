@@ -80,6 +80,10 @@ SYM_PIC_ALIAS(kernel_map_base);
 
 #ifdef CONFIG_PVM_GUEST
 extern unsigned long pvm_range_start;
+unsigned long cpu_entry_area_base __ro_after_init = RAW_CPU_ENTRY_AREA_BASE;
+EXPORT_SYMBOL(cpu_entry_area_base);
+unsigned long vmemory_end __ro_after_init = RAW_VMEMORY_END;
+EXPORT_SYMBOL(vmemory_end);
 #endif
 
 /* Wipe all early page tables except for the kernel symbol map */
