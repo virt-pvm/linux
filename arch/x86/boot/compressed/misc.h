@@ -115,6 +115,8 @@ static inline void choose_random_location(unsigned long input,
 }
 #endif
 
+extern bool pvm_detected;
+
 /* cpuflags.c */
 bool has_cpuflag(int flag);
 
