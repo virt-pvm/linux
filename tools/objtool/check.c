@@ -926,6 +926,10 @@ static int create_mcount_loc_sections(struct objtool_file *file)
 	if (!sec)
 		return -1;
 
+	/* Absolute addresses need dynamic relocations in a PIE vmlinux. */
+	if (!opts.module)
+		sec->sh.sh_flags |= SHF_WRITE;
+
 	sec->sh.sh_addralign = addr_size;
 
 	idx = 0;
