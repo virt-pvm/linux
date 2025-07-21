@@ -893,6 +893,8 @@ config FTRACE_MCOUNT_USE_PATCHABLE_FUNCTION_ENTRY
 config FTRACE_MCOUNT_USE_CC
 	def_bool y
 	depends on $(cc-option,-mrecord-mcount)
+	# Let objtool replace indirect calls before linker relaxation.
+	depends on !CC_HAS_INDIRECT_FTRACE_CALL
 	depends on !FTRACE_MCOUNT_USE_PATCHABLE_FUNCTION_ENTRY
 	depends on DYNAMIC_FTRACE
 
