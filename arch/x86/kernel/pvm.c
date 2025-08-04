@@ -120,6 +120,8 @@ static unsigned long long pvm_read_msr(unsigned int msr)
 
 static int notrace pvm_write_msr_safe(u32 msr, u64 base)
 {
+	u64 pvcs_pa;
+	long ret;
 
 	switch (msr) {
 	case MSR_FS_BASE:
@@ -131,6 +133,21 @@ static int notrace pvm_write_msr_safe(u32 msr, u64 base)
 		if (!__is_canonical_address(base, __VIRTUAL_MASK_SHIFT + 1))
 			return -EIO;
 		this_cpu_write(pvm_vcpu_struct.user_gsbase, base);
+		return 0;
+	case MSR_GS_BASE:
+		ret = pvm_hypercall2(PVM_HC_WRMSR, msr, base);
+		if (ret)
+			return ret;
+
+		/*
+		 * During the boot process, the boot CPU will switch GSBASE
+		 * from the .init.data area to the runtime per-CPU area (via
+		 * the PV-awared wrmsr() and reach here), so the architectural
+		 * physical address of PVCS needs to be updated.
+		 */
+		pvcs_pa = slow_virt_to_phys(this_cpu_ptr(&pvm_vcpu_struct));
+
+		wrmsrl(MSR_PVM_VCPU_STRUCT, pvcs_pa);
 		return 0;
 	default:
 		return pvm_hypercall2(PVM_HC_WRMSR, msr, base);
