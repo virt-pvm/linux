@@ -13,6 +13,7 @@
 #include <asm/irqflags.h>
 #include <uapi/asm/kvm_para.h>
 
+void pvm_relocate_kernel(struct boot_params *bp);
 
 static inline void pvm_cpuid(unsigned int *eax, unsigned int *ebx,
 			     unsigned int *ecx, unsigned int *edx)
