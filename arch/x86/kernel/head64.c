@@ -43,6 +43,7 @@
 #include <asm/sev.h>
 #include <asm/tdx.h>
 #include <asm/init.h>
+#include <asm/pvm_para.h>
 
 /* Access early boot globals before their virtual relocations are applied. */
 #define RIP_REL_REF(var) (*(__typeof__(var) *)rip_rel_ptr(&(var)))
@@ -75,6 +76,10 @@ EXPORT_SYMBOL(vmemmap_base);
 unsigned long kernel_map_base __ro_after_init = __START_KERNEL_map;
 EXPORT_SYMBOL(kernel_map_base);
 SYM_PIC_ALIAS(kernel_map_base);
+#endif
+
+#ifdef CONFIG_PVM_GUEST
+extern unsigned long pvm_range_start;
 #endif
 
 /* Wipe all early page tables except for the kernel symbol map */
@@ -256,7 +261,12 @@ asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode
 	reset_early_page_tables();
 
 	if (pgtable_l5_enabled()) {
-		page_offset_base	= __PAGE_OFFSET_BASE_L5;
+#ifdef CONFIG_PVM_GUEST
+		if (pvm_range_start)
+			page_offset_base = pvm_range_start;
+		else
+#endif
+			page_offset_base = __PAGE_OFFSET_BASE_L5;
 		vmalloc_base		= __VMALLOC_BASE_L5;
 		vmemmap_base		= __VMEMMAP_BASE_L5;
 	}

@@ -8,6 +8,7 @@
 
 #include <asm/init.h>
 #include <asm/fixmap.h>
+#include <asm/pvm_para.h>
 #include <asm/sections.h>
 #include <asm/setup.h>
 #include <asm/sev.h>
@@ -17,6 +18,9 @@ extern unsigned int next_early_pgt;
 
 static inline bool check_la57_support(void)
 {
+	if (__pgtable_l5_enabled)
+		return true;
+
 	/*
 	 * 5-level paging is detected and enabled at kernel decompression
 	 * stage. Only check if it has been enabled there.
@@ -30,6 +34,53 @@ static inline bool check_la57_support(void)
 
 	return true;
 }
+
+#ifdef CONFIG_PVM_GUEST
+extern unsigned long pvm_range_start;
+extern unsigned long pvm_range_end;
+
+static void __init detect_pvm_range(void)
+{
+	unsigned long msr_val;
+	unsigned long index_start, index_end;
+
+	msr_val = __rdmsr(MSR_PVM_LINEAR_ADDRESS_RANGE);
+
+	if (check_la57_support()) {
+		vmalloc_base = __VMALLOC_BASE_L5;
+		vmemmap_base = __VMEMMAP_BASE_L5;
+		index_start = (msr_val >> 32) & 0x1ff;
+		index_end = (msr_val >> 48) & 0x1ff;
+		pvm_range_start = (0xfe00 | index_start) * PGDIR_SIZE;
+		pvm_range_end = (0xfe00 | index_end) * PGDIR_SIZE;
+	} else {
+		index_start = msr_val & 0x1ff;
+		index_end = (msr_val >> 16) & 0x1ff;
+		pvm_range_start = (0x1fffe00 | index_start) * P4D_SIZE;
+		pvm_range_end = (0x1fffe00 | index_end) * P4D_SIZE;
+
+		/*
+		 * If the host is in 5-level paging mode and the guest is in
+		 * 4-level paging mode, clear the L5 range for migration.
+		 */
+		if (((msr_val >> 32) & 0x1ff) != 0x1ff)
+			msr_val |= (0x1ffUL << 32) | (0x1ffUL << 48);
+	}
+	native_wrmsrq(MSR_PVM_LINEAR_ADDRESS_RANGE, msr_val);
+
+	/* Early page faults map pages into the direct mapping area. */
+	page_offset_base = pvm_range_start;
+}
+
+void __init pvm_relocate_kernel(struct boot_params *bp)
+{
+	if (pvm_range_end || !pvm_detect())
+		return;
+
+	detect_pvm_range();
+	bp->kaslr_va_shift = pvm_range_end - (2UL << 30) - __START_KERNEL_map;
+}
+#endif
 
 static unsigned long __init sme_postprocess_startup(struct boot_params *bp,
 						    pmdval_t *pmd,
