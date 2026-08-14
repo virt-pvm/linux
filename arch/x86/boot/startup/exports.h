@@ -16,3 +16,12 @@ PROVIDE(svsm_process_result_codes	= __pi_svsm_process_result_codes);
 #ifdef CONFIG_X86_PIE
 PROVIDE(__pi___FIXADDR_TOP		= __FIXADDR_TOP);
 #endif
+
+#ifdef CONFIG_PVM_GUEST
+PROVIDE(pvm_relocate_kernel		= __pi_pvm_relocate_kernel);
+PROVIDE(__pi_pvm_range_start		= pvm_range_start);
+PROVIDE(__pi_pvm_range_end		= pvm_range_end);
+PROVIDE(__pi_page_offset_base		= page_offset_base);
+PROVIDE(__pi_vmalloc_base		= vmalloc_base);
+PROVIDE(__pi_vmemmap_base		= vmemmap_base);
+#endif

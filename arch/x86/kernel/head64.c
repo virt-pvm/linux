@@ -43,6 +43,10 @@
 #include <asm/sev.h>
 #include <asm/tdx.h>
 #include <asm/init.h>
+#include <asm/pvm_para.h>
+
+/* Access early boot globals before their virtual relocations are applied. */
+#define RIP_REL_REF(var) (*(__typeof__(var) *)rip_rel_ptr(&(var)))
 
 /*
  * Manage page tables very early on.
@@ -72,6 +76,14 @@ EXPORT_SYMBOL(vmemmap_base);
 unsigned long kernel_map_base __ro_after_init = __START_KERNEL_map;
 EXPORT_SYMBOL(kernel_map_base);
 SYM_PIC_ALIAS(kernel_map_base);
+#endif
+
+#ifdef CONFIG_PVM_GUEST
+extern unsigned long pvm_range_start;
+unsigned long cpu_entry_area_base __ro_after_init = RAW_CPU_ENTRY_AREA_BASE;
+EXPORT_SYMBOL(cpu_entry_area_base);
+unsigned long vmemory_end __ro_after_init = RAW_VMEMORY_END;
+EXPORT_SYMBOL(vmemory_end);
 #endif
 
 /* Wipe all early page tables except for the kernel symbol map */
@@ -253,7 +265,12 @@ asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode
 	reset_early_page_tables();
 
 	if (pgtable_l5_enabled()) {
-		page_offset_base	= __PAGE_OFFSET_BASE_L5;
+#ifdef CONFIG_PVM_GUEST
+		if (pvm_range_start)
+			page_offset_base = pvm_range_start;
+		else
+#endif
+			page_offset_base = __PAGE_OFFSET_BASE_L5;
 		vmalloc_base		= __VMALLOC_BASE_L5;
 		vmemmap_base		= __VMEMMAP_BASE_L5;
 	}
@@ -286,6 +303,8 @@ asmlinkage __visible void __init __noreturn x86_64_start_kernel(char * real_mode
 	__native_tlb_flush_global(this_cpu_read(cpu_tlbstate.cr4));
 
 	idt_setup_early_handler();
+
+	pvm_early_setup();
 
 	/* Needed before cc_platform_has() can be used for TDX */
 	tdx_early_init();
@@ -335,7 +354,7 @@ void early_setup_idt(void)
 }
 
 #ifdef CONFIG_X86_PIE
-void __head startup_64_apply_relocations(struct boot_params *bp)
+void __init startup_64_apply_relocations(struct boot_params *bp)
 {
 	extern const Elf64_Rela __rela_start[], __rela_end[];
 	extern const u64 __relr_start[], __relr_end[];
