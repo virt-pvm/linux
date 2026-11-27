@@ -131,6 +131,9 @@ static u64 pvm_read_guest_kernel_gs_base(struct vcpu_pvm *pvm)
 
 static void pvm_write_guest_gs_base(struct vcpu_pvm *pvm, u64 data)
 {
+	/* Match the canonicalization performed by the fast ERETU path. */
+	data = __canonical_address(data, __VIRTUAL_MASK_SHIFT + 1);
+
 	preempt_disable();
 	pvm->segments[VCPU_SREG_GS].base = data;
 	if (pvm->loaded_cpu_state)
