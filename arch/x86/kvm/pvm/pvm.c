@@ -1295,6 +1295,11 @@ static void pvm_set_segment(struct kvm_vcpu *vcpu, struct kvm_segment *var, int 
 		if (pvm->non_pvm_mode)
 			try_to_convert_to_pvm_mode(vcpu);
 		break;
+	case VCPU_SREG_FS:
+	case VCPU_SREG_GS:
+		pvm->segments[seg].base = __canonical_address(var->base,
+							    __VIRTUAL_MASK_SHIFT + 1);
+		break;
 	case VCPU_SREG_LDTR:
 		// pvm doesn't support LDT
 		if (var->selector)
