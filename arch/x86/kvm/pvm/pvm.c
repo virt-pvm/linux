@@ -1418,7 +1418,7 @@ static void pvm_event_flags_update(struct kvm_vcpu *vcpu, unsigned long set,
 				   unsigned long clear)
 {
 	struct vcpu_pvm *pvm = to_pvm(vcpu);
-	static struct pvm_vcpu_struct *pvcs;
+	struct pvm_vcpu_struct *pvcs;
 	unsigned long old_flags, new_flags;
 
 	if (!pvm->msr_vcpu_struct)
