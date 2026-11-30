@@ -404,6 +404,8 @@ SYM_CODE_START(pvm_idtentry)
 .L_unknown_switcher_exp:
 	/* Not expected.  Trap on a reliable stack instead of continuing. */
 	int     $1
+	/* Never fall through into switcher_double_fault below. */
+	ud2
 SYM_CODE_END(pvm_idtentry)
 
 SYM_CODE_START(switcher_double_fault)
@@ -496,8 +498,22 @@ SYM_CODE_START(switcher_debug)
 	pvm_idtentry_body CEA_from_STACKTOP=-CEA_DEBUG_STACK, paranoid=0
 
 .L_switcher_debug_from_switcher:
+	/* Recognize the int $1 sentinel from pvm_idtentry before ignoring. */
+	pushq	%rdi
+	leaq	.L_unknown_switcher_exp+2(%rip), %rdi
+	cmpq	%rdi, 1*8(%rsp)			/* interrupted RIP */
+	je	.L_rescue_switcher
+
+	popq	%rdi
 	/* Ignore #DB raised in the switcher window as the code is noist. */
 	iretq
+
+.L_rescue_switcher:
+	/* Unrecoverable: exit to the host as a double fault. */
+	popq	%rdi
+	pushq	$-1
+	movl	$8, 4(%rsp)
+	pvm_idtentry_body CEA_from_STACKTOP=-CEA_DEBUG_STACK, paranoid=1
 SYM_CODE_END(switcher_debug)
 
 SYM_CODE_START(switcher_mce)
