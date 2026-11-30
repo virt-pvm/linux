@@ -2226,9 +2226,14 @@ static int handle_exit_exception(struct kvm_vcpu *vcpu)
 		// schedule code (thread dead) in pvm_handle_exit_irqoff().
 		return 1;
 	case DF_VECTOR:
-		// DF is handled when exiting and can't reach here.
-		pr_warn_once("host bug, can't reach here");
-		break;
+		pr_warn_once("switcher bug: unexpected faults in the switcher.\n");
+		/*
+		 * For #DF, the registers may contain host kernel information,
+		 * so clear them before exposing to the userspace.
+		 */
+		memset(&vcpu->arch.regs, 0, sizeof(vcpu->arch.regs));
+		kvm_make_request(KVM_REQ_TRIPLE_FAULT, vcpu);
+		return 1;
 	default:
 unknown_exit_reason:
 		pr_warn_once("unknown exit_reason vector:%d, error_code:%x, rip:0x%lx\n",
