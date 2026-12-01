@@ -13228,6 +13228,15 @@ void kvm_arch_commit_memory_region(struct kvm *kvm,
 	/* Free the arrays associated with the old memslot. */
 	if (change == KVM_MR_MOVE)
 		kvm_arch_free_memslot(kvm, old);
+
+	/*
+	 * gfn caches may still point to the old slot object, which the
+	 * caller frees or replaces on return.  Broadcast the refresh on
+	 * the committed layout: the INVALID-phase hook is skipped by
+	 * KVM_MR_FLAGS_ONLY and resolves against the transitional slot.
+	 */
+	if (old)
+		kvm_make_all_cpus_request(kvm, KVM_REQ_GPC_REFRESH);
 }
 
 bool kvm_arch_vcpu_in_kernel(struct kvm_vcpu *vcpu)
