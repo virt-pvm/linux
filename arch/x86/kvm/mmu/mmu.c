@@ -2356,15 +2356,23 @@ static struct kvm_mmu_page *kvm_mmu_get_child_sp(struct kvm_vcpu *vcpu,
 {
 	union kvm_mmu_page_role role = kvm_mmu_child_role(sptep, direct, access);
 
+	if (unlikely(pvm_mmu_p4d_at_la57_pgd511(vcpu->kvm, sptep))) {
+		/*
+		 * This P4D contains both host mappings and the guest window.  Keep
+		 * its access role aligned with the parent so that forcing guest SMEP
+		 * happens below the mixed P4D, not on the PGD[511] link that also
+		 * covers executable host mappings.
+		 */
+		role.access = sptep_to_sp(sptep)->role.access;
+		role.host_mmu_la57_top_p4d = 1;
+	}
+
 	if (is_shadow_present_pte(*sptep) &&
 	    !is_large_pte(*sptep) &&
 	    spte_to_child_sp(*sptep) &&
 	    spte_to_child_sp(*sptep)->gfn == gfn &&
 	    spte_to_child_sp(*sptep)->role.word == role.word)
 		return ERR_PTR(-EEXIST);
-
-	if (unlikely(pvm_mmu_p4d_at_la57_pgd511(vcpu->kvm, sptep)))
-		role.host_mmu_la57_top_p4d = 1;
 
 	return kvm_mmu_get_shadow_page(vcpu, gfn, role);
 }
