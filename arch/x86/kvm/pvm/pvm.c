@@ -680,7 +680,7 @@ static void pvm_set_host_cr3_for_guest(struct vcpu_pvm *pvm)
 	u64 enter_cr3 = hw_cr3;
 
 	if (static_cpu_has(X86_FEATURE_PCID)) {
-		u32 pcid = pvm->vcpu.arch.cr3 & X86_CR3_PCID_MASK;
+		u32 pcid = kvm_get_pcid(&pvm->vcpu, pvm->vcpu.arch.cr3);
 
 		update_asid(pvm);
 
@@ -1761,6 +1761,21 @@ static int handle_hc_irq_halt(struct kvm_vcpu *vcpu)
 	return kvm_emulate_halt_noskip(vcpu);
 }
 
+static void pvm_flush_tlb_guest_current(struct kvm_vcpu *vcpu)
+{
+	int i;
+	struct kvm_mmu *mmu = vcpu->arch.mmu;
+	unsigned long roots_to_free = 0;
+
+	kvm_make_request(KVM_REQ_MMU_SYNC, vcpu);
+	kvm_make_request(KVM_REQ_TLB_FLUSH_CURRENT, vcpu);
+
+	for (i = 0; i < KVM_MMU_NUM_PREV_ROOTS; i++)
+		if (mmu->prev_roots[i].pgd == vcpu->arch.cr3)
+			roots_to_free |= KVM_MMU_ROOT_PREVIOUS(i);
+
+	kvm_mmu_free_roots(vcpu->kvm, mmu, roots_to_free);
+}
 /*
  * Hypercall: PVM_HC_LOAD_PGTBL
  *	Load two PGDs into the current CR3.
@@ -1786,10 +1801,11 @@ static int handle_hc_load_pagetables(struct kvm_vcpu *vcpu, unsigned long flags,
 		kvm_make_request(KVM_REQ_TLB_FLUSH_GUEST, vcpu);
 	}
 
+	kvm_mmu_new_pgd(vcpu, pgd);
+	vcpu->arch.cr3 = pgd;
+
 	if (flags & PVM_LOAD_PGTBL_FLAGS_TLB)
-		kvm_set_cr3(vcpu, pgd);
-	else
-		kvm_set_cr3(vcpu, pgd | CR3_NOFLUSH);
+		pvm_flush_tlb_guest_current(vcpu);
 
 	return 1;
 }
@@ -1811,7 +1827,7 @@ static int handle_hc_flush_tlb_all(struct kvm_vcpu *vcpu)
  */
 static int handle_hc_flush_tlb_current(struct kvm_vcpu *vcpu)
 {
-	kvm_set_cr3(vcpu, vcpu->arch.cr3);
+	pvm_flush_tlb_guest_current(vcpu);
 
 	return 1;
 }
