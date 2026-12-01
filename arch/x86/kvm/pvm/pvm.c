@@ -745,7 +745,14 @@ static void pvm_set_host_cr3(struct vcpu_pvm *pvm)
 static void pvm_load_mmu_pgd(struct kvm_vcpu *vcpu, hpa_t root_hpa,
 			     int root_level)
 {
-	/* Nothing to do. Guest cr3 will be prepared in pvm_set_host_cr3(). */
+	/*
+	 * A dummy root means the guest root gfn is not visible in any
+	 * memslot.  It carries no host halves, so the switcher cannot run
+	 * on it at all: entering would fault inside the switcher.
+	 * Fail the vCPU like a guest triple fault instead.
+	 */
+	if (kvm_mmu_is_dummy_root(root_hpa))
+		kvm_make_request(KVM_REQ_TRIPLE_FAULT, vcpu);
 }
 
 static DEFINE_PER_CPU(struct vcpu_pvm *, active_pvm_vcpu);
