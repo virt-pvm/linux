@@ -516,6 +516,11 @@ int kvm_handle_memory_failure(struct kvm_vcpu *vcpu, int r,
 			      struct x86_exception *e);
 int kvm_handle_invpcid(struct kvm_vcpu *vcpu, unsigned long type, gva_t gva);
 bool kvm_msr_allowed(struct kvm_vcpu *vcpu, u32 index, u32 type);
+int kvm_get_msr_with_filter(struct kvm_vcpu *vcpu, u32 index, u64 *data);
+int kvm_set_msr_with_filter(struct kvm_vcpu *vcpu, u32 index, u64 data);
+int kvm_msr_user_space(struct kvm_vcpu *vcpu, u32 index,
+		       u32 exit_reason, u64 data,
+		       int (*completion)(struct kvm_vcpu *vcpu), int r);
 
 /*
  * Internal error codes that are used to indicate that MSR emulation encountered
