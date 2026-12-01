@@ -1882,18 +1882,46 @@ static int handle_hc_load_gs(struct kvm_vcpu *vcpu, unsigned short sel)
 	return 1;
 }
 
+static int complete_hc_rdmsr(struct kvm_vcpu *vcpu)
+{
+	u64 value = 0;
+
+	if (!vcpu->run->msr.error)
+		value = vcpu->run->msr.data;
+	kvm_rax_write(vcpu, value);
+
+	return 1;
+}
+
 /*
  * Hypercall: PVM_HC_RDMSR
- *	Write MSR.
+ *	Read MSR.
  *	Return with RAX = the MSR value if succeeded.
  *	Return with RAX = 0 if it failed.
  */
 static int handle_hc_rdmsr(struct kvm_vcpu *vcpu, u32 index)
 {
 	u64 value = 0;
+	int r;
 
-	kvm_get_msr(vcpu, index, &value);
-	kvm_rax_write(vcpu, value);
+	r = kvm_get_msr_with_filter(vcpu, index, &value);
+	if (!r) {
+		trace_kvm_msr_read(index, value);
+	} else {
+		if (kvm_msr_user_space(vcpu, index, KVM_EXIT_X86_RDMSR, 0,
+				       complete_hc_rdmsr, r))
+			return 0;
+		trace_kvm_msr_read_ex(index);
+	}
+
+	kvm_rax_write(vcpu, r ? 0 : value);
+
+	return 1;
+}
+
+static int complete_hc_wrmsr(struct kvm_vcpu *vcpu)
+{
+	kvm_rax_write(vcpu, vcpu->run->msr.error ? -EIO : 0);
 
 	return 1;
 }
@@ -1906,10 +1934,19 @@ static int handle_hc_rdmsr(struct kvm_vcpu *vcpu, u32 index)
  */
 static int handle_hc_wrmsr(struct kvm_vcpu *vcpu, u32 index, u64 value)
 {
-	if (kvm_set_msr(vcpu, index, value))
-		kvm_rax_write(vcpu, -EIO);
-	else
-		kvm_rax_write(vcpu, 0);
+	int r;
+
+	r = kvm_set_msr_with_filter(vcpu, index, value);
+	if (!r) {
+		trace_kvm_msr_write(index, value);
+	} else {
+		if (kvm_msr_user_space(vcpu, index, KVM_EXIT_X86_WRMSR, value,
+				       complete_hc_wrmsr, r))
+			return 0;
+		trace_kvm_msr_write_ex(index, value);
+	}
+
+	kvm_rax_write(vcpu, r ? -EIO : 0);
 
 	return 1;
 }
