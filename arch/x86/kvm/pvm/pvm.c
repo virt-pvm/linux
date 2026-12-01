@@ -2667,8 +2667,14 @@ static fastpath_t pvm_vcpu_run(struct kvm_vcpu *vcpu)
 
 	pvm_load_host_xsave_state(vcpu);
 
-	mark_page_dirty_in_slot(vcpu->kvm, pvm->pvcs_gpc.memslot,
-				pvm->pvcs_gpc.gpa >> PAGE_SHIFT);
+	/*
+	 * Dirty-log the PVCS page only while it is registered: once the
+	 * PVCS is unregistered, or the vCPU is reset, nothing rebinds the
+	 * cached 'pvcs_gpc.memslot', which a memslot update may free.
+	 */
+	if (pvm->msr_vcpu_struct)
+		mark_page_dirty_in_slot(vcpu->kvm, pvm->pvcs_gpc.memslot,
+					pvm->pvcs_gpc.gpa >> PAGE_SHIFT);
 
 	trace_kvm_exit(vcpu, KVM_ISA_PVM);
 
