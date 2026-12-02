@@ -585,7 +585,6 @@ static void update_asid(struct vcpu_pvm *pvm)
 
 	pvm->asid_generation = asid_data->asid_generation;
 	pvm->asid = asid_data->next_asid++;
-	pvm->flush_hwtlb_current = false;
 }
 
 static bool is_asid_clean(struct vcpu_pvm *pvm)
@@ -618,8 +617,28 @@ static void pvm_flush_hwtlb(struct kvm_vcpu *vcpu)
 static void pvm_flush_hwtlb_current(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_pvm *pvm = to_pvm(vcpu);
+	u32 pcid = kvm_get_pcid(vcpu, vcpu->arch.cr3);
 
-	pvm->flush_hwtlb_current = true;
+	/* No flush required if the current context is invalid. */
+	if (!VALID_PAGE(vcpu->arch.mmu->root.hpa))
+		return;
+
+	if (!static_cpu_has(X86_FEATURE_INVPCID)) {
+		pvm_flush_hwtlb(vcpu);
+		return;
+	}
+
+	get_cpu();
+	if (!is_asid_clean(pvm)) {
+		put_cpu();
+		return;
+	}
+
+	pcid = guest_pcid_to_host_pcid(pvm, pcid, is_smod(pvm));
+	invpcid_flush_single_context(pcid);
+	invpcid_flush_single_context(pcid ^ PVM_GUEST_PTI_PCID_MASK);
+
+	put_cpu();
 }
 
 static void pvm_flush_hwtlb_gva(struct kvm_vcpu *vcpu, gva_t addr)
@@ -681,7 +700,6 @@ static void pvm_set_host_cr3_for_guest(struct vcpu_pvm *pvm)
 	struct tss_extra *tss_ex = current_tss_extra();
 	u64 hw_cr3 = __sme_set(pvm->vcpu.arch.mmu->root.hpa);
 	u64 switch_hw_cr3 = get_switch_hw_cr3(pvm);
-	u64 enter_cr3 = hw_cr3;
 
 	if (static_cpu_has(X86_FEATURE_PCID)) {
 		u32 pcid = kvm_get_pcid(&pvm->vcpu, pvm->vcpu.arch.cr3);
@@ -693,24 +711,18 @@ static void pvm_set_host_cr3_for_guest(struct vcpu_pvm *pvm)
 		if (switch_hw_cr3 != INVALID_PAGE)
 			switch_hw_cr3 |= (pcid ^ PVM_GUEST_PTI_PCID_MASK) | CR3_NOFLUSH;
 
-		enter_cr3 |= pcid;
-		if (!pvm->flush_hwtlb_current)
-			enter_cr3 |= CR3_NOFLUSH;
-		pvm->flush_hwtlb_current = false;
-
 		/*
 		 * if guest PCID is bigger than 7, use the fallback guest PCID
 		 * 0, which is assumed to always be force flushed.
 		 */
 		if (unlikely(!(pcid & PVM_GUEST_PCID_INDEX_MASK))) {
-			enter_cr3 &= ~CR3_NOFLUSH;
 			hw_cr3 &= ~CR3_NOFLUSH;
 			if (switch_hw_cr3 != INVALID_PAGE)
 				switch_hw_cr3 &= ~CR3_NOFLUSH;
 		}
 	}
 
-	tss_ex->enter_cr3 = enter_cr3;
+	tss_ex->enter_cr3 = hw_cr3;
 
 	if (is_smod(pvm)) {
 		tss_ex->smod_cr3 = hw_cr3;
