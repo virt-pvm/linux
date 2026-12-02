@@ -644,7 +644,7 @@ static void pvm_flush_hwtlb_gva(struct kvm_vcpu *vcpu, gva_t addr)
 	for (i = 0; i < KVM_MMU_NUM_PREV_ROOTS; i++) {
 		if (VALID_PAGE(mmu->prev_roots[i].hpa)) {
 			u32 pcid = kvm_get_pcid(vcpu, mmu->prev_roots[i].pgd);
-			bool is_smod = !(root_to_sp(mmu->prev_roots[i].hpa)->role.word & ACC_USER_MASK);
+			bool is_smod = !(root_to_sp(mmu->prev_roots[i].hpa)->role.access & ACC_USER_MASK);
 
 			invpcid_flush_one(guest_pcid_to_host_pcid(pvm, pcid, is_smod), addr);
 		}
