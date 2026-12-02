@@ -118,7 +118,6 @@ struct vcpu_pvm {
 
 	struct gfn_to_pfn_cache pvcs_gpc;
 
-	bool flush_hwtlb_current;
 	u32 asid;
 	u64 asid_generation;
 
