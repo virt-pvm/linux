@@ -642,6 +642,10 @@ static void pvm_flush_hwtlb_gva(struct kvm_vcpu *vcpu, gva_t addr)
 		return;
 	}
 
+	/* The current root is cached in the hardware TLB like any other. */
+	invpcid_flush_one(guest_pcid_to_host_pcid(pvm, kvm_get_active_pcid(vcpu),
+						  is_smod(pvm)), addr);
+
 	for (i = 0; i < KVM_MMU_NUM_PREV_ROOTS; i++) {
 		if (VALID_PAGE(mmu->prev_roots[i].hpa)) {
 			u32 pcid = kvm_get_pcid(vcpu, mmu->prev_roots[i].pgd);
