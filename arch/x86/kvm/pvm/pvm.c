@@ -1420,14 +1420,18 @@ static struct pvm_vcpu_struct *pvm_get_vcpu_struct(struct vcpu_pvm *pvm)
 	return (struct pvm_vcpu_struct *)(gpc->khva);
 }
 
+/* Must be called with kvm->srcu held: a memslot update frees the slot
+ * object without gpc->lock, so only srcu plus the generation check keep
+ * gpc->memslot dereferenceable.
+ */
 static void pvm_put_vcpu_struct(struct vcpu_pvm *pvm, bool dirty)
 {
 	struct gfn_to_pfn_cache *gpc = &pvm->pvcs_gpc;
 
-	read_unlock_irq(&gpc->lock);
-	if (dirty)
+	if (dirty && gpc->memslot)
 		mark_page_dirty_in_slot(pvm->vcpu.kvm, gpc->memslot,
 					gpc->gpa >> PAGE_SHIFT);
+	read_unlock_irq(&gpc->lock);
 }
 
 static void pvm_vcpu_gpc_refresh(struct kvm_vcpu *vcpu)
@@ -1450,20 +1454,25 @@ static void pvm_event_flags_update(struct kvm_vcpu *vcpu, unsigned long set,
 	struct vcpu_pvm *pvm = to_pvm(vcpu);
 	struct pvm_vcpu_struct *pvcs;
 	unsigned long old_flags, new_flags;
+	int idx;
 
 	if (!pvm->msr_vcpu_struct)
 		return;
 
+	/* KVM_SET_REGS reaches here without kvm->srcu, which the get/put
+	 * pair needs against concurrent memslot updates.
+	 */
+	idx = srcu_read_lock(&vcpu->kvm->srcu);
 	pvcs = pvm_get_vcpu_struct(pvm);
-	if (!pvcs)
-		return;
+	if (pvcs) {
+		old_flags = pvcs->event_flags;
+		new_flags = (old_flags | set) & ~clear;
+		if (new_flags != old_flags)
+			pvcs->event_flags = new_flags;
 
-	old_flags = pvcs->event_flags;
-	new_flags = (old_flags | set) & ~clear;
-	if (new_flags != old_flags)
-		pvcs->event_flags = new_flags;
-
-	pvm_put_vcpu_struct(pvm, new_flags != old_flags);
+		pvm_put_vcpu_struct(pvm, new_flags != old_flags);
+	}
+	srcu_read_unlock(&vcpu->kvm->srcu, idx);
 }
 
 /* handle pvm event per PVM Spec. */
