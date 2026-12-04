@@ -3,7 +3,7 @@
   "name": "opencloudos-9.4-6.6.119-52.9.oc9.x86_64",
   "source": {
     "repository": "https://github.com/virt-pvm/linux.git",
-    "commit": "ad74ccef578032fb897df35cfc46c29d9d9c81ec",
+    "commit": "a62efcd1d9ab619387bcb703e14e1150c9fbf592",
     "upstream_base": "b4fc985ab6130cdc539eb2ba0f7e9786e8e1755f",
     "export_roots": [
       "arch/x86/kvm",
@@ -12,7 +12,7 @@
       "virt/kvm",
       "Documentation/virt/kvm/pvm-oot.rst"
     ],
-    "export_tree_sha256": "e2dec4ca198ef36e6483da069716cd2cae734a797e9411f4903494b9143c4ef5"
+    "export_tree_sha256": "4c77f0c195cbf9e7acc9a5c26f9c7f69de9324b0998cf9ec81d37cf9fb1937da"
   },
   "patches": [
     {
