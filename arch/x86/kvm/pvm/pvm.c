@@ -2523,6 +2523,14 @@ static __always_inline unsigned long pvm_eff_dr7(struct kvm_vcpu *vcpu)
 	eff_dr7 &= ~DR7_GD;
 
 	/*
+	 * The guest DR7 is loaded into the hardware DR7 on guest entry, and
+	 * KVM does not validate its reserved bits on every path that stores
+	 * it (e.g. KVM_SET_GUEST_DEBUG).  A reserved bit set would #GP the
+	 * host on the write, so strip the reserved bits.
+	 */
+	eff_dr7 &= GENMASK(31, 0);
+
+	/*
 	 * Disallow addresses that are not for the guest, especially addresses
 	 * on the host entry code.
 	 */
