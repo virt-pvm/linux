@@ -766,10 +766,16 @@ static void pvm_load_mmu_pgd(struct kvm_vcpu *vcpu, hpa_t root_hpa,
 	 * A dummy root means the guest root gfn is not visible in any
 	 * memslot.  It carries no host halves, so the switcher cannot run
 	 * on it at all: entering would fault inside the switcher.
-	 * Fail the vCPU like a guest triple fault instead.
+	 * Fail the vCPU like a guest triple fault instead, and drop the
+	 * root as well: the request is one-shot and kvm_mmu_reload()
+	 * short-circuits on a valid hpa, so a KVM_RUN after the shutdown
+	 * exit would otherwise re-enter on the zero page.
 	 */
-	if (kvm_mmu_is_dummy_root(root_hpa))
+	if (kvm_mmu_is_dummy_root(root_hpa)) {
 		kvm_make_request(KVM_REQ_TRIPLE_FAULT, vcpu);
+		kvm_mmu_free_roots(vcpu->kvm, vcpu->arch.mmu,
+				   KVM_MMU_ROOT_CURRENT);
+	}
 }
 
 DEFINE_PER_CPU(struct vcpu_pvm *, active_pvm_vcpu);
