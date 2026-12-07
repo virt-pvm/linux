@@ -53,12 +53,35 @@ static u64 module_emit_got_entry(struct module *mod, Elf_Shdr *sechdrs, u64 val)
 	if (i > 0 && val == got[i - 1])
 		return (u64)&got[i - 1];
 
-	got[i] = val;
-	got_sec->num_entries++;
-	if (WARN_ON(got_sec->num_entries > got_sec->max_entries))
+	if (WARN_ON(i >= got_sec->max_entries))
 		return 0;
 
+	got[i] = val;
+	got_sec->num_entries++;
+
 	return (u64)&got[i];
+}
+
+static u64 *module_livepatch_got_entry(struct module *mod, Elf_Shdr *sechdrs,
+				      unsigned int relsec, unsigned int rel)
+{
+	Elf_Shdr *got = &sechdrs[mod->arch.got.shndx];
+	unsigned long slot = mod->arch.got.max_entries;
+	unsigned int i;
+
+	/*
+	 * Reserve one slot per livepatch relocation. The same slot is used
+	 * when the target object is applied, cleared, or loaded again.
+	 */
+	for (i = 1; i < relsec; i++)
+		if (sechdrs[i].sh_type == SHT_RELA &&
+		    (sechdrs[i].sh_flags & SHF_RELA_LIVEPATCH))
+			slot += sechdrs[i].sh_size / sizeof(Elf64_Rela);
+
+	slot += rel;
+	if (slot >= got->sh_size / sizeof(u64))
+		return NULL;
+	return (u64 *)got->sh_addr + slot;
 }
 
 #define cmp_3way(a, b)	((a) < (b) ? -1 : (a) > (b))
@@ -109,6 +132,7 @@ int module_frob_arch_sections(Elf_Ehdr *ehdr, Elf_Shdr *sechdrs,
 			      char *secstrings, struct module *mod)
 {
 	unsigned int i, gots = 0;
+	unsigned long livepatch_gots = 0;
 	Elf64_Sym *syms = NULL;
 	Elf_Shdr *got_sec;
 
@@ -141,14 +165,17 @@ int module_frob_arch_sections(Elf_Ehdr *ehdr, Elf_Shdr *sechdrs,
 
 		sort(rela, num, sizeof(Elf64_Rela), cmp_rela, NULL);
 
-		gots += count_gots(rela, num);
+		if (sechdrs[i].sh_flags & SHF_RELA_LIVEPATCH)
+			livepatch_gots += num;
+		else
+			gots += count_gots(rela, num);
 	}
 
 	got_sec = sechdrs + mod->arch.got.shndx;
 	got_sec->sh_type = SHT_NOBITS;
 	got_sec->sh_flags = SHF_ALLOC;
 	got_sec->sh_addralign = L1_CACHE_BYTES;
-	got_sec->sh_size = (gots + 1) * sizeof(u64);
+	got_sec->sh_size = (gots + livepatch_gots + 1) * sizeof(u64);
 	mod->arch.got.num_entries = 0;
 	mod->arch.got.max_entries = gots;
 
@@ -218,6 +245,9 @@ static int __write_relocate_add(Elf64_Shdr *sechdrs,
 	       relsec, sechdrs[relsec].sh_info);
 	for (i = 0; i < sechdrs[relsec].sh_size / sizeof(*rel); i++) {
 		size_t size;
+#ifdef CONFIG_X86_PIE
+		u64 *livepatch_got = NULL;
+#endif
 
 		/* This is where to make the change */
 		loc = (void *)sechdrs[sechdrs[relsec].sh_info].sh_addr
@@ -269,7 +299,17 @@ static int __write_relocate_add(Elf64_Shdr *sechdrs,
 		case R_X86_64_GOTPCREL:
 		case R_X86_64_GOTPCRELX:
 		case R_X86_64_REX_GOTPCRELX:
-			val = module_emit_got_entry(me, sechdrs, sym->st_value);
+			if (sechdrs[relsec].sh_flags & SHF_RELA_LIVEPATCH) {
+				livepatch_got = module_livepatch_got_entry(me, sechdrs, relsec, i);
+				if (!livepatch_got ||
+				    (!apply && *livepatch_got != sym->st_value)) {
+					pr_err("%s: Invalid livepatch GOT entry\n", me->name);
+					return -ENOEXEC;
+				}
+				val = (u64)livepatch_got;
+			} else {
+				val = module_emit_got_entry(me, sechdrs, sym->st_value);
+			}
 			if (!val)
 				return -ENOEXEC;
 			val += rel[i].r_addend;
@@ -296,6 +336,10 @@ static int __write_relocate_add(Elf64_Shdr *sechdrs,
 				       (int)ELF64_R_TYPE(rel[i].r_info), loc, val);
 				return -ENOEXEC;
 			}
+#ifdef CONFIG_X86_PIE
+			if (livepatch_got)
+				write(livepatch_got, &sym->st_value, sizeof(*livepatch_got));
+#endif
 			write(loc, &val, size);
 		} else {
 			if (memcmp(loc, &val, size)) {
@@ -304,6 +348,10 @@ static int __write_relocate_add(Elf64_Shdr *sechdrs,
 				return -ENOEXEC;
 			}
 			write(loc, &zero, size);
+#ifdef CONFIG_X86_PIE
+			if (livepatch_got)
+				write(livepatch_got, &zero, sizeof(*livepatch_got));
+#endif
 		}
 	}
 	return 0;
