@@ -167,11 +167,6 @@ static noinstr void pvm_safe_halt(void)
 	pvm_hypercall0(PVM_HC_IRQ_HALT);
 }
 
-static noinstr unsigned long pvm_read_cr2(void)
-{
-	return this_cpu_read(pvm_vcpu_struct.cr2);
-}
-
 static noinstr void pvm_write_cr2(unsigned long cr2)
 {
 	native_write_cr2(cr2);

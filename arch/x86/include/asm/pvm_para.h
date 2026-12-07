@@ -91,6 +91,7 @@ void entry_SYSCALL_64_pvm(void);
 void pvm_user_event_entry(void);
 void pvm_hypercall(void);
 void pvm_retu_rip(void);
+unsigned long pvm_read_cr2(void);
 void pvm_save_fl(void);
 void pvm_irq_disable(void);
 void pvm_irq_enable(void);
