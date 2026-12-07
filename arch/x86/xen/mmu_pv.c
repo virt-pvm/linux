@@ -104,6 +104,7 @@ pte_t xen_make_pte_init(pteval_t pte);
 #ifdef CONFIG_X86_VSYSCALL_EMULATION
 /* l3 pud for userspace vsyscall mapping */
 static pud_t level3_user_vsyscall[PTRS_PER_PUD] __page_aligned_bss;
+static pte_t level1_kernel_vsyscall[PTRS_PER_PTE] __page_aligned_bss;
 #endif
 
 /*
@@ -1793,7 +1794,17 @@ void __init xen_setup_kernel_pagetable(pgd_t *pgd, unsigned long max_pfn)
 	/* L3_k[511] -> level2_fixmap_pgt */
 	convert_pfn_mfn(level3_kernel_pgt);
 
-	/* L3_k[511][508-FIXMAP_PMD_NUM ... 507] -> level1_fixmap_pgt */
+#ifdef CONFIG_X86_VSYSCALL_EMULATION
+	/*
+	 * L3_k[511][507] -> level1_kernel_vsyscall
+	 * Xen needs a leaf table before update_va_mapping() can install a PTE.
+	 */
+	level2_fixmap_pgt[pmd_index(VSYSCALL_ADDR)] =
+		native_make_pmd(__pa_symbol(level1_kernel_vsyscall) |
+				_PAGE_TABLE_NOENC);
+#endif
+
+	/* L3_k[511][507 - FIXMAP_PMD_NUM ... 506] -> level1_fixmap_pgt */
 	convert_pfn_mfn(level2_fixmap_pgt);
 
 	/* We get [511][511] and have Xen's version of level2_kernel_pgt */
@@ -1842,6 +1853,9 @@ void __init xen_setup_kernel_pagetable(pgd_t *pgd, unsigned long max_pfn)
 		set_page_prot(level1_fixmap_pgt + i * PTRS_PER_PTE,
 			      PAGE_KERNEL_RO);
 	}
+#ifdef CONFIG_X86_VSYSCALL_EMULATION
+	set_page_prot(level1_kernel_vsyscall, PAGE_KERNEL_RO);
+#endif
 
 	/* Pin down new L4 */
 	pin_pagetable_pfn(MMUEXT_PIN_L4_TABLE,
