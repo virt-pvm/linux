@@ -195,7 +195,7 @@ else
                 PIE_CFLAGS-y := -fpie -mcmodel=small \
                                 -include $(srctree)/include/linux/hidden.h
 
-                PIE_CFLAGS-$(CONFIG_CC_IS_GCC) += $(call cc-option.-mdirect-extern-access)
+                PIE_CFLAGS-$(CONFIG_CC_IS_GCC) += $(call cc-option,-mdirect-extern-access)
                 PIE_CFLAGS-$(CONFIG_CC_IS_CLANG) += -fdirect-access-external-data
 
                 KBUILD_CFLAGS_KERNEL += $(PIE_CFLAGS-y)
