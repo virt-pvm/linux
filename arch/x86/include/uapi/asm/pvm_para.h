@@ -3,6 +3,7 @@
 #define _UAPI_ASM_X86_PVM_PARA_H
 
 #include <linux/const.h>
+#include <linux/types.h>
 
 /*
  * The CPUID instruction in PVM guest might not be trapped and emulated,
@@ -121,22 +122,22 @@ struct pvm_vcpu_struct {
 	 * This flag is only used in supervisor mode, with only bit 8 and
 	 * bit 9 being valid. The other bits are reserved.
 	 */
-	u64 event_flags;
-	u64 cr2;
-	u64 reserved0[6];
+	__u64 event_flags;
+	__u64 cr2;
+	__u64 reserved0[6];
 
 	// For the event from supervisor mode, user_cs, user_ss
 	// user_gsbase, and pkru are ignored and kept untouched.
-	u16 user_cs, user_ss;
-	u16 event_errcode;
-	u16 event_vector;
-	u64 user_gsbase;
-	u32 eflags;
-	u32 pkru;
-	u64 rip;
-	u64 rcx;
-	u64 r11;
-	u64 reserved1[2];
+	__u16 user_cs, user_ss;
+	__u16 event_errcode;
+	__u16 event_vector;
+	__u64 user_gsbase;
+	__u32 eflags;
+	__u32 pkru;
+	__u64 rip;
+	__u64 rcx;
+	__u64 r11;
+	__u64 reserved1[2];
 };
 
 #endif /* __ASSEMBLY__ */
