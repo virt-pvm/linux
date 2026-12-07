@@ -123,6 +123,11 @@ SYM_FUNC_START(pvm_hypercall)
 	RET
 SYM_FUNC_END(pvm_hypercall)
 
+SYM_FUNC_START(pvm_read_cr2)
+	movq	PER_CPU_VAR(pvm_vcpu_struct + PVCS_cr2), %rax
+	RET
+SYM_FUNC_END(pvm_read_cr2)
+
 SYM_FUNC_START(pvm_save_fl)
 	movq	PER_CPU_VAR(pvm_vcpu_struct + PVCS_event_flags), %rax
 	RET

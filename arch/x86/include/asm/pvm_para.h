@@ -88,6 +88,7 @@ void pvm_hypercall(void);
 void pvm_retu_rip(void);
 void __init pvm_early_event(struct pt_regs *regs, u32 vector, u32 errcode);
 __visible noinstr void pvm_event(struct pt_regs *regs, u32 vector, u32 errcode);
+unsigned long pvm_read_cr2(void);
 void pvm_save_fl(void);
 void pvm_irq_disable(void);
 void pvm_irq_enable(void);
