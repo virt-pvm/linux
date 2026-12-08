@@ -863,3 +863,27 @@ bool arch_is_embedded_insn(struct symbol *sym)
 	return !strcmp(sym->name, "retbleed_return_thunk") ||
 	       !strcmp(sym->name, "srso_safe_ret");
 }
+
+unsigned int arch_reloc_size(struct reloc *reloc)
+{
+	switch (reloc_type(reloc)) {
+	case R_X86_64_32:
+	case R_X86_64_32S:
+	case R_X86_64_PC32:
+	case R_X86_64_PLT32:
+		return 4;
+	default:
+		return 8;
+	}
+}
+
+unsigned long arch_jump_table_sym_offset(struct reloc *reloc, struct reloc *table)
+{
+	unsigned long offset = reloc_addend(reloc);
+
+	/* GCC's relative table entries are based at the start of the table. */
+	if (reloc_type(reloc) == R_X86_64_PC32)
+		offset += reloc->sym->offset - (reloc_offset(reloc) - reloc_offset(table));
+
+	return offset;
+}
