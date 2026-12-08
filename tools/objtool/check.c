@@ -2027,8 +2027,7 @@ static int add_jump_table(struct objtool_file *file, struct instruction *insn)
 	struct symbol *pfunc = insn_func(insn)->pfunc;
 	struct reloc *table = insn_jump_table(insn);
 	struct instruction *dest_insn;
-	unsigned int prev_offset = 0;
-	struct reloc *reloc = table;
+	struct reloc *reloc = table, *prev = NULL;
 	struct alternative *alt;
 	unsigned long sym_offset;
 
@@ -2045,7 +2044,8 @@ static int add_jump_table(struct objtool_file *file, struct instruction *insn)
 			break;
 
 		/* Make sure the table entries are consecutive: */
-		if (prev_offset && reloc_offset(reloc) != prev_offset + arch_reloc_size(reloc))
+		if (prev && reloc_offset(reloc) !=
+		    reloc_offset(prev) + arch_reloc_size(reloc))
 			break;
 
 		sym_offset = arch_jump_table_sym_offset(reloc, table);
@@ -2080,10 +2080,10 @@ static int add_jump_table(struct objtool_file *file, struct instruction *insn)
 		alt->next = insn->alts;
 		insn->alts = alt;
 next:
-		prev_offset = reloc_offset(reloc);
+		prev = reloc;
 	}
 
-	if (!prev_offset) {
+	if (!prev) {
 		ERROR_INSN(insn, "can't find switch jump table");
 		return -1;
 	}
