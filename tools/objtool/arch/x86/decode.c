@@ -865,6 +865,17 @@ unsigned int arch_reloc_size(struct reloc *reloc)
 	}
 }
 
+unsigned long arch_jump_table_sym_offset(struct reloc *reloc, struct reloc *table)
+{
+	unsigned long offset = reloc->sym->offset + reloc_addend(reloc);
+
+	/* GCC's relative table entries are based at the start of the table. */
+	if (reloc_type(reloc) == R_X86_64_PC32)
+		offset -= reloc_offset(reloc) - reloc_offset(table);
+
+	return offset;
+}
+
 bool arch_absolute_reloc(struct elf *elf, struct reloc *reloc)
 {
 	switch (reloc_type(reloc)) {
