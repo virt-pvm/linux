@@ -2694,21 +2694,31 @@ cleanup:
 	return ret;
 }
 
-static int emit_bpf_dispatcher(u8 **pprog, int a, int b, s64 *progs, u8 *image, u8 *buf)
+static void emit_dispatcher_cmp(u8 **pprog, u32 reg, u32 value)
+{
+	u8 *prog = *pprog;
+
+	EMIT1(add_1mod(0x48, reg));
+	EMIT2_off32(0x81, add_1reg(0xF8, reg), value);
+	*pprog = prog;
+}
+
+static int emit_bpf_dispatcher(u8 **pprog, int a, int b, const s64 *progs,
+			       u8 *image, u8 *buf, u32 reg, u64 base)
 {
 	u8 *jg_reloc, *prog = *pprog;
 	int pivot, err, jg_bytes = 1;
 	s64 jg_offset;
 
+	/* Each node emits at most a cmp, a near jcc and a fallback jump. */
+	if (buf + PAGE_SIZE / 2 - prog < 7 + 6 + X86_PATCH_SIZE)
+		return -E2BIG;
+
 	if (a == b) {
 		/* Leaf node of recursion, i.e. not a range of indices
 		 * anymore.
 		 */
-		EMIT1(add_1mod(0x48, BPF_REG_3));	/* cmp rdx,func */
-		if (!is_simm32(progs[a]))
-			return -1;
-		EMIT2_off32(0x81, add_1reg(0xF8, BPF_REG_3),
-			    progs[a]);
+		emit_dispatcher_cmp(&prog, reg, (u64)progs[a] - base);
 		err = emit_cond_near_jump(&prog,	/* je func */
 					  (void *)progs[a], image + (prog - buf),
 					  X86_JE);
@@ -2725,10 +2735,7 @@ static int emit_bpf_dispatcher(u8 **pprog, int a, int b, s64 *progs, u8 *image, 
 	 * the lower and upper ranges.
 	 */
 	pivot = (b - a) / 2;
-	EMIT1(add_1mod(0x48, BPF_REG_3));		/* cmp rdx,func */
-	if (!is_simm32(progs[a + pivot]))
-		return -1;
-	EMIT2_off32(0x81, add_1reg(0xF8, BPF_REG_3), progs[a + pivot]);
+	emit_dispatcher_cmp(&prog, reg, (u64)progs[a + pivot] - base);
 
 	if (pivot > 2) {				/* jg upper_part */
 		/* Require near jump. */
@@ -2740,7 +2747,7 @@ static int emit_bpf_dispatcher(u8 **pprog, int a, int b, s64 *progs, u8 *image, 
 	jg_reloc = prog;
 
 	err = emit_bpf_dispatcher(&prog, a, a + pivot,	/* emit lower_part */
-				  progs, image, buf);
+				  progs, image, buf, reg, base);
 	if (err)
 		return err;
 
@@ -2751,10 +2758,12 @@ static int emit_bpf_dispatcher(u8 **pprog, int a, int b, s64 *progs, u8 *image, 
 	 */
 	emit_align(&prog, 16);
 	jg_offset = prog - jg_reloc;
+	if (jg_bytes == 1 && !is_imm8(jg_offset))
+		return -ERANGE;
 	emit_code(jg_reloc - jg_bytes, jg_offset, jg_bytes);
 
 	err = emit_bpf_dispatcher(&prog, a + pivot + 1,	/* emit upper_part */
-				  b, progs, image, buf);
+				  b, progs, image, buf, reg, base);
 	if (err)
 		return err;
 
@@ -2776,10 +2785,31 @@ static int cmp_ips(const void *a, const void *b)
 
 int arch_prepare_bpf_dispatcher(void *image, void *buf, s64 *funcs, int num_funcs)
 {
+	u32 reg = BPF_REG_3;
 	u8 *prog = buf;
+	u64 base = 0;
 
 	sort(funcs, num_funcs, sizeof(funcs[0]), cmp_ips, NULL);
-	return emit_bpf_dispatcher(&prog, 0, num_funcs - 1, funcs, image, buf);
+
+	if (!is_simm32(funcs[0]) || !is_simm32(funcs[num_funcs - 1])) {
+		/*
+		 * Compare offsets from the lowest address in %rax while
+		 * preserving the original target in %rdx for the fallback.
+		 */
+		base = funcs[0];
+		if ((u64)funcs[num_funcs - 1] - base > S32_MAX)
+			return -ERANGE;
+
+		reg = BPF_REG_0;
+		emit_mov_imm64(&prog, reg, upper_32_bits(-base),
+			       lower_32_bits(-base));
+		EMIT3(add_2mod(0x48, reg, BPF_REG_3), 0x01,
+		      add_2reg(0xC0, reg, BPF_REG_3));	/* add rax, rdx */
+		emit_align(&prog, 16);
+	}
+
+	return emit_bpf_dispatcher(&prog, 0, num_funcs - 1, funcs, image, buf,
+				   reg, base);
 }
 
 struct x64_jit_data {
