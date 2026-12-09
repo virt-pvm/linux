@@ -21170,10 +21170,21 @@ patch_map_ops_generic:
 			 * way, it's fine to back out this inlining logic
 			 */
 #ifdef CONFIG_SMP
-			insn_buf[0] = BPF_MOV32_IMM(BPF_REG_0, (u32)(unsigned long)&pcpu_hot.cpu_number);
-			insn_buf[1] = BPF_MOV64_PERCPU_REG(BPF_REG_0, BPF_REG_0);
-			insn_buf[2] = BPF_LDX_MEM(BPF_W, BPF_REG_0, BPF_REG_0, 0);
-			cnt = 3;
+			unsigned long addr = (unsigned long)&pcpu_hot.cpu_number;
+
+			if ((unsigned long)(s32)addr == addr) {
+				insn_buf[0] = BPF_MOV64_IMM(BPF_REG_0, (s32)addr);
+				cnt = 1;
+			} else {
+				struct bpf_insn addr_insns[] = {
+					BPF_LD_IMM64(BPF_REG_0, addr),
+				};
+
+				memcpy(insn_buf, addr_insns, sizeof(addr_insns));
+				cnt = ARRAY_SIZE(addr_insns);
+			}
+			insn_buf[cnt++] = BPF_MOV64_PERCPU_REG(BPF_REG_0, BPF_REG_0);
+			insn_buf[cnt++] = BPF_LDX_MEM(BPF_W, BPF_REG_0, BPF_REG_0, 0);
 #else
 			insn_buf[0] = BPF_ALU32_REG(BPF_XOR, BPF_REG_0, BPF_REG_0);
 			cnt = 1;

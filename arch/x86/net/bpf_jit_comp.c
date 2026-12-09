@@ -956,6 +956,28 @@ static void emit_mov_imm64(u8 **pprog, u32 dst_reg,
 	*pprog = prog;
 }
 
+#ifdef CONFIG_SMP
+static void emit_percpu_offset(u8 **pprog, u32 dst_reg)
+{
+	u8 *prog = *pprog;
+	unsigned long off = (unsigned long)&this_cpu_off;
+
+	if (is_simm32(off)) {
+		/* add <dst>, gs:[<off>] */
+		EMIT2(0x65, add_2mod(0x48, 0, dst_reg));
+		EMIT3(0x03, add_2reg(0x04, 0, dst_reg), 0x25);
+		EMIT(off, 4);
+	} else {
+		emit_mov_imm64(&prog, AUX_REG, upper_32_bits(off),
+			       lower_32_bits(off));
+		EMIT2(0x65, add_2mod(0x48, AUX_REG, dst_reg));
+		EMIT2(0x03, add_2reg(0x00, AUX_REG, dst_reg));
+	}
+
+	*pprog = prog;
+}
+#endif
+
 static void emit_mov_reg(u8 **pprog, bool is64, u32 dst_reg, u32 src_reg)
 {
 	u8 *prog = *pprog;
@@ -1592,9 +1614,7 @@ static int do_jit(struct bpf_prog *bpf_prog, int *addrs, u8 *image, u8 *rw_image
 				EMIT_mov(dst_reg, src_reg);
 #ifdef CONFIG_SMP
 				/* add <dst>, gs:[<off>] */
-				EMIT2(0x65, add_1mod(0x48, dst_reg));
-				EMIT3(0x03, add_2reg(0x04, 0, dst_reg), 0x25);
-				EMIT((u32)(unsigned long)&this_cpu_off, 4);
+				emit_percpu_offset(&prog, dst_reg);
 #endif
 				break;
 			}
