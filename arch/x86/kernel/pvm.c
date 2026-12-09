@@ -119,16 +119,23 @@ static int notrace pvm_write_msr_safe(unsigned int msr, u32 low, u32 high)
 {
 	unsigned long base = ((u64)high << 32) | low;
 	u64 pvcs_pa;
+	long ret;
 
 	switch (msr) {
 	case MSR_FS_BASE:
+		if (!__is_canonical_address(base, __VIRTUAL_MASK_SHIFT + 1))
+			return -EIO;
 		wrfsbase(base);
 		return 0;
 	case MSR_KERNEL_GS_BASE:
+		if (!__is_canonical_address(base, __VIRTUAL_MASK_SHIFT + 1))
+			return -EIO;
 		this_cpu_write(pvm_vcpu_struct.user_gsbase, base);
 		return 0;
 	case MSR_GS_BASE:
-		pvm_hypercall2(PVM_HC_WRMSR, msr, base);
+		ret = pvm_hypercall2(PVM_HC_WRMSR, msr, base);
+		if (ret)
+			return ret;
 		/*
 		 * During the boot process, the boot CPU will switch GSBASE
 		 * from the .init.data area to the runtime per-CPU area (via
