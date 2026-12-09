@@ -1611,6 +1611,25 @@ static int may_goto_expand(struct bpf_insn *insn_buf, int off, int stack_off,
 	return cnt + tail_cnt;
 }
 
+#if defined(CONFIG_X86_64) && !defined(CONFIG_UML)
+static int inline_percpu_load(struct bpf_insn *buf, unsigned long addr, u8 size)
+{
+	int cnt = 1;
+
+	if ((unsigned long)(s32)addr == addr) {
+		buf[0] = BPF_MOV64_IMM(BPF_REG_0, (s32)addr);
+	} else {
+		struct bpf_insn addr_insns[] = { BPF_LD_IMM64(BPF_REG_0, addr) };
+
+		memcpy(buf, addr_insns, sizeof(addr_insns));
+		cnt = ARRAY_SIZE(addr_insns);
+	}
+	buf[cnt++] = BPF_MOV64_PERCPU_REG(BPF_REG_0, BPF_REG_0);
+	buf[cnt++] = BPF_LDX_MEM(size, BPF_REG_0, BPF_REG_0, 0);
+	return cnt;
+}
+#endif
+
 /* Do various post-verification rewrites in a single program pass.
  * These rewrites simplify JIT and interpreter implementations.
  */
@@ -2294,10 +2313,7 @@ patch_map_ops_generic:
 			 */
 #ifdef CONFIG_SMP
 			prog->jit_required = true;
-			insn_buf[0] = BPF_MOV64_IMM(BPF_REG_0, (u32)(unsigned long)&cpu_number);
-			insn_buf[1] = BPF_MOV64_PERCPU_REG(BPF_REG_0, BPF_REG_0);
-			insn_buf[2] = BPF_LDX_MEM(BPF_W, BPF_REG_0, BPF_REG_0, 0);
-			cnt = 3;
+			cnt = inline_percpu_load(insn_buf, (unsigned long)&cpu_number, BPF_W);
 #else
 			insn_buf[0] = BPF_ALU32_REG(BPF_XOR, BPF_REG_0, BPF_REG_0);
 			cnt = 1;
@@ -2316,10 +2332,7 @@ patch_map_ops_generic:
 		if ((insn->imm == BPF_FUNC_get_current_task || insn->imm == BPF_FUNC_get_current_task_btf) &&
 		    bpf_verifier_inlines_helper_call(env, insn->imm)) {
 			prog->jit_required = true;
-			insn_buf[0] = BPF_MOV64_IMM(BPF_REG_0, (u32)(unsigned long)&current_task);
-			insn_buf[1] = BPF_MOV64_PERCPU_REG(BPF_REG_0, BPF_REG_0);
-			insn_buf[2] = BPF_LDX_MEM(BPF_DW, BPF_REG_0, BPF_REG_0, 0);
-			cnt = 3;
+			cnt = inline_percpu_load(insn_buf, (unsigned long)&current_task, BPF_DW);
 
 			new_prog = bpf_patch_insn_data(env, i + delta, insn_buf, cnt);
 			if (!new_prog)
