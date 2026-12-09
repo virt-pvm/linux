@@ -59,14 +59,72 @@ static void dummy_emit(const char *buf, bool force) {}
 
 void test_prog_tests_framework_expected_msgs(void)
 {
-	struct expected_msgs msgs;
+	struct expected_msgs msgs, alt;
 	int i, j, error_cnt;
+	struct expect_msg short_xlated[] = {
+		{ .substr = "1: percpu" },
+		{ .substr = "3: exit" },
+		{}
+	};
+	struct expect_msg long_xlated[] = {
+		{ .substr = "2: percpu" },
+		{ .substr = "4: exit" },
+		{}
+	};
 	const struct {
 		const char *name;
 		const char *log;
 		const char *expected;
 		struct expect_msg *pats;
+		struct expect_msg *alt_pats;
 	} cases[] = {
+		{
+			.name = "multiline-adjacent",
+			.log = "aaa\nbbb\nccc\n",
+			.pats = (struct expect_msg[]) {
+				{ .substr = "aaa\nbbb" },
+				{ .substr = "ccc", .on_next_line = true },
+				{}
+			}
+		},
+		{
+			.name = "multiline-trailing-newline-adjacent",
+			.log = "aaa\nbbb\nccc\n",
+			.pats = (struct expect_msg[]) {
+				{ .substr = "aaa\nbbb\n" },
+				{ .substr = "ccc", .on_next_line = true },
+				{}
+			}
+		},
+		{
+			.name = "multiline-trailing-newline-gap",
+			.log = "aaa\nbbb\n\nccc\n",
+			.expected = "WRONG LINE SUBSTR: 'ccc'\n",
+			.pats = (struct expect_msg[]) {
+				{ .substr = "aaa\nbbb\n" },
+				{ .substr = "ccc", .on_next_line = true },
+				{}
+			}
+		},
+		{
+			.name = "alternate-primary-ok",
+			.log = "1: percpu\n2: load\n3: exit\n",
+			.pats = short_xlated,
+			.alt_pats = long_xlated,
+		},
+		{
+			.name = "alternate-fallback-ok",
+			.log = "2: percpu\n3: load\n4: exit\n",
+			.pats = short_xlated,
+			.alt_pats = long_xlated,
+		},
+		{
+			.name = "alternate-mixed-rejected",
+			.log = "1: percpu\n2: load\n3: overwrite\n4: exit\n",
+			.expected = "EXPECTED   SUBSTR: '2: percpu'\n",
+			.pats = short_xlated,
+			.alt_pats = long_xlated,
+		},
 		{
 			.name = "simple-ok",
 			.log = "aaabbbccc",
@@ -168,7 +226,12 @@ void test_prog_tests_framework_expected_msgs(void)
 			msgs.cnt = 0;
 			for (j = 0; cases[i].pats[j].substr; j++)
 				msgs.cnt++;
-			validate_msgs(cases[i].log, &msgs, dummy_emit);
+			alt.patterns = cases[i].alt_pats;
+			alt.cnt = 0;
+			if (alt.patterns)
+				for (j = 0; alt.patterns[j].substr; j++)
+					alt.cnt++;
+			validate_msgs_alt(cases[i].log, &msgs, &alt, dummy_emit);
 			fflush(stderr);
 			env.subtest_state->error_cnt = error_cnt;
 			if (cases[i].expected)

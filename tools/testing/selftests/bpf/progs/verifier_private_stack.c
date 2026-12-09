@@ -22,12 +22,19 @@ struct {
 	__type(value, struct elem);
 } array SEC(".maps");
 
+/* Match a disp32 add or the adjacent movabs/add pair for a PIE address. */
+#define __jited_percpu_add_r9						\
+	__jited("{{\t(addq\t%gs:-?(0x[[:xdigit:]]+|[0-9]+), %r9|"	\
+		"movabsq\t\\$-?0x[[:xdigit:]]+, %r11\n"			\
+		"[[:xdigit:]]+:[[:blank:][:xdigit:]]+\t"			\
+		"addq\t%gs:\\(%r11\\), %r9)}}")
+
 SEC("kprobe")
 __description("Private stack, single prog")
 __success
 __arch_x86_64
 __jited("	movabsq	$0x{{.*}}, %r9")
-__jited("	addq	%gs:{{.*}}, %r9")
+__jited_percpu_add_r9
 __jited("	movl	$0x2a, %edi")
 __jited("	movq	%rdi, -0x100(%r9)")
 __arch_arm64
@@ -89,7 +96,7 @@ __success
 __arch_x86_64
 /* private stack fp for the main prog */
 __jited("	movabsq	$0x{{.*}}, %r9")
-__jited("	addq	%gs:{{.*}}, %r9")
+__jited_percpu_add_r9
 __jited("	movl	$0x2a, %edi")
 __jited("	movq	%rdi, -0x200(%r9)")
 __jited("	pushq	%r9")
@@ -150,7 +157,7 @@ __jited("	pushq	%rbp")
 __jited("	movq	%rsp, %rbp")
 __jited("	endbr64")
 __jited("	movabsq	$0x{{.*}}, %r9")
-__jited("	addq	%gs:{{.*}}, %r9")
+__jited_percpu_add_r9
 __jited("	pushq	%r9")
 __jited("	callq")
 __jited("	popq	%r9")

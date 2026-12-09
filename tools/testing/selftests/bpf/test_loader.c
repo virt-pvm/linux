@@ -21,6 +21,7 @@
 #define TEST_TAG_EXPECT_MSG_PFX "comment:test_expect_msg="
 #define TEST_TAG_EXPECT_NOT_MSG_PFX "comment:test_expect_not_msg="
 #define TEST_TAG_EXPECT_XLATED_PFX "comment:test_expect_xlated="
+#define TEST_TAG_EXPECT_XLATED_ALT_PFX "comment:test_expect_xlated_alt="
 #define TEST_TAG_EXPECT_FAILURE_UNPRIV "comment:test_expect_failure_unpriv"
 #define TEST_TAG_EXPECT_SUCCESS_UNPRIV "comment:test_expect_success_unpriv"
 #define TEST_TAG_EXPECT_MSG_PFX_UNPRIV "comment:test_expect_msg_unpriv="
@@ -71,6 +72,7 @@ struct test_subspec {
 	bool expect_failure;
 	struct expected_msgs expect_msgs;
 	struct expected_msgs expect_xlated;
+	struct expected_msgs expect_xlated_alt;
 	struct expected_msgs jited;
 	struct expected_msgs stderr;
 	struct expected_msgs stdout;
@@ -132,6 +134,8 @@ static void free_test_spec(struct test_spec *spec)
 	free_msgs(&spec->unpriv.expect_msgs);
 	free_msgs(&spec->priv.expect_xlated);
 	free_msgs(&spec->unpriv.expect_xlated);
+	free_msgs(&spec->priv.expect_xlated_alt);
+	free_msgs(&spec->unpriv.expect_xlated_alt);
 	free_msgs(&spec->priv.jited);
 	free_msgs(&spec->unpriv.jited);
 	free_msgs(&spec->unpriv.stderr);
@@ -406,6 +410,7 @@ static int parse_test_spec(struct test_loader *tester,
 	bool has_unpriv_retval = false;
 	bool unpriv_xlated_on_next_line = true;
 	bool xlated_on_next_line = true;
+	bool xlated_alt_on_next_line = true;
 	bool unpriv_jit_on_next_line;
 	bool jit_on_next_line;
 	bool stderr_on_next_line = true;
@@ -519,6 +524,12 @@ static int parse_test_spec(struct test_loader *tester,
 		} else if ((msg = skip_dynamic_pfx(s, TEST_TAG_EXPECT_XLATED_PFX))) {
 			err = push_disasm_msg(msg, &xlated_on_next_line,
 					      &spec->priv.expect_xlated);
+			if (err)
+				goto cleanup;
+			spec->mode_mask |= PRIV;
+		} else if ((msg = skip_dynamic_pfx(s, TEST_TAG_EXPECT_XLATED_ALT_PFX))) {
+			err = push_disasm_msg(msg, &xlated_alt_on_next_line,
+					      &spec->priv.expect_xlated_alt);
 			if (err)
 				goto cleanup;
 			spec->mode_mask |= PRIV;
@@ -682,14 +693,26 @@ static int parse_test_spec(struct test_loader *tester,
 
 		if (spec->unpriv.expect_msgs.cnt == 0)
 			clone_msgs(&spec->priv.expect_msgs, &spec->unpriv.expect_msgs);
-		if (spec->unpriv.expect_xlated.cnt == 0)
-			clone_msgs(&spec->priv.expect_xlated, &spec->unpriv.expect_xlated);
+		if (spec->unpriv.expect_xlated.cnt == 0) {
+			err = clone_msgs(&spec->priv.expect_xlated, &spec->unpriv.expect_xlated);
+			if (err)
+				goto cleanup;
+			err = clone_msgs(&spec->priv.expect_xlated_alt, &spec->unpriv.expect_xlated_alt);
+			if (err)
+				goto cleanup;
+		}
 		if (spec->unpriv.jited.cnt == 0)
 			clone_msgs(&spec->priv.jited, &spec->unpriv.jited);
 		if (spec->unpriv.stderr.cnt == 0)
 			clone_msgs(&spec->priv.stderr, &spec->unpriv.stderr);
 		if (spec->unpriv.stdout.cnt == 0)
 			clone_msgs(&spec->priv.stdout, &spec->unpriv.stdout);
+	}
+
+	if (spec->priv.expect_xlated_alt.cnt && !spec->priv.expect_xlated.cnt) {
+		PRINT_FAIL("an alternate xlated sequence requires a primary sequence\n");
+		err = -EINVAL;
+		goto cleanup;
 	}
 
 	spec->valid = true;
@@ -800,6 +823,7 @@ struct match {
 	const char *start;
 	const char *end;
 	int line;
+	int end_line;
 };
 
 /*
@@ -826,6 +850,10 @@ static void match_positive_msgs(const char *log, struct expected_msgs *msgs, str
 			matches[i].start = match;
 			matches[i].end   = log;
 			matches[i].line  = line;
+			matches[i].end_line = line + count_lines(match, log);
+			/* A trailing newline belongs to the line it terminates. */
+			if (log > match && log[-1] == '\n')
+				matches[i].end_line--;
 			prev_match = match;
 		}
 	}
@@ -875,8 +903,8 @@ static void match_negative_msgs(const char *log, struct expected_msgs *msgs, str
 	}
 }
 
-void validate_msgs(const char *log_buf, struct expected_msgs *msgs,
-		   void (*emit_fn)(const char *buf, bool force))
+static bool check_msgs(const char *log_buf, struct expected_msgs *msgs,
+		       void (*emit_fn)(const char *buf, bool force))
 {
 	struct match matches[msgs->cnt];
 	struct match *prev_match = NULL;
@@ -897,9 +925,11 @@ void validate_msgs(const char *log_buf, struct expected_msgs *msgs,
 		no_match   = !msg->negative && !match->start;
 		wrong_line = !msg->negative &&
 			     msg->on_next_line &&
-			     prev_match && prev_match->line + 1 != match->line;
+			     prev_match && prev_match->end_line + 1 != match->line;
 		unexpected = msg->negative && match->start;
 		if (no_match || wrong_line || unexpected) {
+			if (!emit_fn)
+				return false;
 			PRINT_FAIL("expect_msg\n");
 			if (env.verbosity == VERBOSE_NONE)
 				emit_fn(log_buf, true /*force*/);
@@ -922,14 +952,35 @@ void validate_msgs(const char *log_buf, struct expected_msgs *msgs,
 			if (wrong_line) {
 				fprintf(stderr,
 					"expecting match at line %d, actual match is at line %d\n",
-					prev_match->line + 1, match->line);
+					prev_match->end_line + 1, match->line);
 			}
-			break;
+			return false;
 		}
 
 		if (!msg->negative)
 			prev_match = match;
 	}
+
+	return true;
+}
+
+void validate_msgs(const char *log_buf, struct expected_msgs *msgs,
+		   void (*emit_fn)(const char *buf, bool force))
+{
+	check_msgs(log_buf, msgs, emit_fn);
+}
+
+void validate_msgs_alt(const char *log_buf, struct expected_msgs *msgs,
+		       struct expected_msgs *alt,
+		       void (*emit_fn)(const char *buf, bool force))
+{
+	if (!alt->cnt) {
+		validate_msgs(log_buf, msgs, emit_fn);
+		return;
+	}
+
+	if (!check_msgs(log_buf, msgs, NULL))
+		validate_msgs(log_buf, alt, emit_fn);
 }
 
 struct cap_state {
@@ -1221,7 +1272,8 @@ void run_subtest(struct test_loader *tester,
 		if (err)
 			goto tobj_cleanup;
 		emit_xlated(tester->log_buf, false /*force*/);
-		validate_msgs(tester->log_buf, &subspec->expect_xlated, emit_xlated);
+		validate_msgs_alt(tester->log_buf, &subspec->expect_xlated,
+				  &subspec->expect_xlated_alt, emit_xlated);
 	}
 
 	if (subspec->jited.cnt) {

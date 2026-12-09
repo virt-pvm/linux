@@ -562,5 +562,8 @@ struct expected_msgs {
 
 void validate_msgs(const char *log_buf, struct expected_msgs *msgs,
 		   void (*emit_fn)(const char *buf, bool force));
+void validate_msgs_alt(const char *log_buf, struct expected_msgs *msgs,
+		       struct expected_msgs *alt,
+		       void (*emit_fn)(const char *buf, bool force));
 
 #endif /* __TEST_PROGS_H */
