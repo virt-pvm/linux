@@ -51,6 +51,9 @@
  * __xlated          Expect a line in a disassembly log after verifier applies rewrites.
  *                   Multiple __xlated attributes could be specified.
  *                   Regular expressions could be specified same way as in __msg.
+ * __xlated_alt      Build a complete alternative to the __xlated sequence.
+ *                   All patterns must match in either the primary or alternate
+ *                   sequence. Repeat any shared patterns in both sequences.
  * __xlated_unpriv   Same as __xlated but for unprivileged mode.
  *
  * __jited           Match a line in a disassembly of the jited BPF program.
@@ -135,6 +138,7 @@
 #define __msg(msg)		__test_tag("test_expect_msg=" msg)
 #define __not_msg(msg)		__test_tag("test_expect_not_msg=" msg)
 #define __xlated(msg)		__test_tag("test_expect_xlated=" msg)
+#define __xlated_alt(msg)	__test_tag("test_expect_xlated_alt=" msg)
 #define __jited(msg)		__test_tag("test_jited=" msg)
 #define __failure		__test_tag("test_expect_failure")
 #define __success		__test_tag("test_expect_success")

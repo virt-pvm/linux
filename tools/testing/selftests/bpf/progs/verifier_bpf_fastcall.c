@@ -8,15 +8,22 @@
 #include <stdbool.h>
 #include "bpf_kfuncs.h"
 
+/* A full-width cpu_number immediate takes one extra BPF instruction slot. */
+#define __xlated_idx(short_idx, long_idx, insn) \
+	__xlated("{{^}}" #short_idx ": " insn) \
+	__xlated_alt("{{^}}" #long_idx ": " insn)
+
+#define __xlated_both(insn) __xlated(insn) __xlated_alt(insn)
+
 SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (simple) main insns_self {{[0-9]+}} insns_total {{[0-9]+}} stack 8")
-__xlated("4: r5 = 5")
-__xlated("5: r0 = ")
-__xlated("6: r0 = &(void __percpu *)(r0)")
-__xlated("7: r0 = *(u32 *)(r0 +0)")
-__xlated("8: exit")
+__xlated_both("4: r5 = 5")
+__xlated_both("5: r0 = ")
+__xlated_idx(6, 7, "r0 = &(void __percpu *)(r0)")
+__xlated_idx(7, 8, "r0 = *(u32 *)(r0 +0)")
+__xlated_idx(8, 9, "exit")
 __success
 __naked void simple(void)
 {
@@ -50,7 +57,7 @@ __naked void simple(void)
  * - on arm64 and riscv64 it is done by jit
  *
  * Which leads to different xlated patterns for different archs:
- * - on x86 the call is expanded as 3 instructions
+ * - on x86 the call is expanded as 3 or 4 instruction slots
  * - on arm64 and riscv64 the call remains as is
  *   (but spills/fills are still removed)
  *
@@ -81,9 +88,9 @@ __naked void canary_arm64_riscv64(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("3: exit")
+__xlated_idx(1, 2, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(3, 4, "exit")
 __success
 __naked void canary_zero_spills(void)
 {
@@ -99,11 +106,11 @@ SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (wrong_reg_in_pattern1) main {{.*}} stack 16")
-__xlated("1: *(u64 *)(r10 -16) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r2 = *(u64 *)(r10 -16)")
+__xlated_both("1: *(u64 *)(r10 -16) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r2 = *(u64 *)(r10 -16)")
 __success
 __naked void wrong_reg_in_pattern1(void)
 {
@@ -120,11 +127,11 @@ __naked void wrong_reg_in_pattern1(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -16) = r6")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r6 = *(u64 *)(r10 -16)")
+__xlated_both("1: *(u64 *)(r10 -16) = r6")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r6 = *(u64 *)(r10 -16)")
 __success
 __naked void wrong_reg_in_pattern2(void)
 {
@@ -141,11 +148,11 @@ __naked void wrong_reg_in_pattern2(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -16) = r0")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r0 = *(u64 *)(r10 -16)")
+__xlated_both("1: *(u64 *)(r10 -16) = r0")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r0 = *(u64 *)(r10 -16)")
 __success
 __naked void wrong_reg_in_pattern3(void)
 {
@@ -162,11 +169,11 @@ __naked void wrong_reg_in_pattern3(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("2: *(u64 *)(r2 -16) = r1")
-__xlated("...")
-__xlated("4: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("6: r1 = *(u64 *)(r10 -16)")
+__xlated_both("2: *(u64 *)(r2 -16) = r1")
+__xlated_both("...")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(6, 7, "r1 = *(u64 *)(r10 -16)")
 __success
 __naked void wrong_base_in_pattern(void)
 {
@@ -184,11 +191,11 @@ __naked void wrong_base_in_pattern(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -16) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r2 = 1")
+__xlated_both("1: *(u64 *)(r10 -16) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r2 = 1")
 __success
 __naked void wrong_insn_in_pattern(void)
 {
@@ -206,11 +213,11 @@ __naked void wrong_insn_in_pattern(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("2: *(u64 *)(r10 -16) = r1")
-__xlated("...")
-__xlated("4: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("6: r1 = *(u64 *)(r10 -8)")
+__xlated_both("2: *(u64 *)(r10 -16) = r1")
+__xlated_both("...")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(6, 7, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void wrong_off_in_pattern1(void)
 {
@@ -228,11 +235,11 @@ __naked void wrong_off_in_pattern1(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u32 *)(r10 -4) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u32 *)(r10 -4)")
+__xlated_both("1: *(u32 *)(r10 -4) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u32 *)(r10 -4)")
 __success
 __naked void wrong_off_in_pattern2(void)
 {
@@ -249,11 +256,11 @@ __naked void wrong_off_in_pattern2(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u32 *)(r10 -16) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u32 *)(r10 -16)")
+__xlated_both("1: *(u32 *)(r10 -16) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u32 *)(r10 -16)")
 __success
 __naked void wrong_size_in_pattern(void)
 {
@@ -270,11 +277,11 @@ __naked void wrong_size_in_pattern(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("2: *(u32 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("4: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("6: r1 = *(u32 *)(r10 -8)")
+__xlated_both("2: *(u32 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(6, 7, "r1 = *(u32 *)(r10 -8)")
 __success
 __naked void partial_pattern(void)
 {
@@ -294,21 +301,21 @@ __naked void partial_pattern(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("0: r1 = 1")
-__xlated("1: r2 = 2")
+__xlated_both("0: r1 = 1")
+__xlated_both("1: r2 = 2")
 /* not patched, spills for -8, -16 not removed */
-__xlated("2: *(u64 *)(r10 -8) = r1")
-__xlated("3: *(u64 *)(r10 -16) = r2")
-__xlated("...")
-__xlated("5: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("7: r2 = *(u64 *)(r10 -16)")
-__xlated("8: r1 = *(u64 *)(r10 -8)")
+__xlated_both("2: *(u64 *)(r10 -8) = r1")
+__xlated_both("3: *(u64 *)(r10 -16) = r2")
+__xlated_both("...")
+__xlated_idx(5, 6, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(7, 8, "r2 = *(u64 *)(r10 -16)")
+__xlated_idx(8, 9, "r1 = *(u64 *)(r10 -8)")
 /* patched, spills for -24, -32 removed */
-__xlated("...")
-__xlated("10: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("12: exit")
+__xlated_both("...")
+__xlated_idx(10, 12, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(12, 14, "exit")
 __success
 __naked void min_stack_offset(void)
 {
@@ -335,11 +342,11 @@ __naked void min_stack_offset(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u64 *)(r10 -8)")
+__xlated_both("1: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void bad_fixed_read(void)
 {
@@ -359,11 +366,11 @@ __naked void bad_fixed_read(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u64 *)(r10 -8)")
+__xlated_both("1: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void bad_fixed_write(void)
 {
@@ -383,11 +390,11 @@ __naked void bad_fixed_write(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("6: *(u64 *)(r10 -16) = r1")
-__xlated("...")
-__xlated("8: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("10: r1 = *(u64 *)(r10 -16)")
+__xlated_both("6: *(u64 *)(r10 -16) = r1")
+__xlated_both("...")
+__xlated_idx(8, 9, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(10, 11, "r1 = *(u64 *)(r10 -16)")
 __success
 __naked void bad_varying_read(void)
 {
@@ -412,11 +419,11 @@ __naked void bad_varying_read(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("6: *(u64 *)(r10 -16) = r1")
-__xlated("...")
-__xlated("8: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("10: r1 = *(u64 *)(r10 -16)")
+__xlated_both("6: *(u64 *)(r10 -16) = r1")
+__xlated_both("...")
+__xlated_idx(8, 9, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(10, 11, "r1 = *(u64 *)(r10 -16)")
 __success
 __naked void bad_varying_write(void)
 {
@@ -441,11 +448,11 @@ __naked void bad_varying_write(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u64 *)(r10 -8)")
+__xlated_both("1: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void bad_write_in_subprog(void)
 {
@@ -475,11 +482,11 @@ __naked static void bad_write_in_subprog_aux(void)
 
 SEC("raw_tp")
 __arch_x86_64
-__xlated("1: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u64 *)(r10 -8)")
+__xlated_both("1: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void bad_helper_write(void)
 {
@@ -505,21 +512,21 @@ __naked void bad_helper_write(void)
 SEC("raw_tp")
 __arch_x86_64
 /* main, not patched */
-__xlated("1: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("3: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("5: r1 = *(u64 *)(r10 -8)")
-__xlated("...")
-__xlated("9: call pc+1")
-__xlated("...")
-__xlated("10: exit")
+__xlated_both("1: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(3, 4, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(5, 6, "r1 = *(u64 *)(r10 -8)")
+__xlated_both("...")
+__xlated_idx(9, 10, "call pc+1")
+__xlated_both("...")
+__xlated_idx(10, 11, "exit")
 /* subprogram, patched */
-__xlated("11: r1 = 1")
-__xlated("...")
-__xlated("13: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("15: exit")
+__xlated_idx(11, 12, "r1 = 1")
+__xlated_both("...")
+__xlated_idx(13, 15, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(15, 17, "exit")
 __success
 __naked void invalidate_one_subprog(void)
 {
@@ -555,19 +562,19 @@ __naked static void invalidate_one_subprog_aux(void)
 SEC("raw_tp")
 __arch_x86_64
 /* main */
-__xlated("0: r1 = 1")
-__xlated("...")
-__xlated("2: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("4: call pc+1")
-__xlated("5: exit")
+__xlated_both("0: r1 = 1")
+__xlated_both("...")
+__xlated_idx(2, 3, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(4, 5, "call pc+1")
+__xlated_idx(5, 6, "exit")
 /* subprogram */
-__xlated("6: r1 = 1")
-__xlated("...")
-__xlated("8: r0 = &(void __percpu *)(r0)")
-__xlated("...")
-__xlated("10: *(u64 *)(r10 -16) = r1")
-__xlated("11: exit")
+__xlated_idx(6, 7, "r1 = 1")
+__xlated_both("...")
+__xlated_idx(8, 10, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
+__xlated_idx(10, 12, "*(u64 *)(r10 -16) = r1")
+__xlated_idx(11, 13, "exit")
 __success
 __naked void subprogs_use_independent_offsets(void)
 {
@@ -602,7 +609,7 @@ SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (helper_call_does_not_prevent_bpf_fastcall) main {{.*}} stack 8")
-__xlated("2: r0 = &(void __percpu *)(r0)")
+__xlated_idx(2, 3, "r0 = &(void __percpu *)(r0)")
 __success
 __naked void helper_call_does_not_prevent_bpf_fastcall(void)
 {
@@ -626,9 +633,9 @@ SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (jump_to_first_spill) main {{.*}} stack 0")
-__xlated("2: if r0 == 0x2a goto pc+0")
-__xlated("3: r0 = ")
-__xlated("4: r0 = &(void __percpu *)(r0)")
+__xlated_both("2: if r0 == 0x2a goto pc+0")
+__xlated_both("3: r0 = ")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
 __success
 __naked void jump_to_first_spill(void)
 {
@@ -652,10 +659,10 @@ SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (jump_to_call) main {{.*}} stack 8")
-__xlated("2: if r0 == 0x2a goto pc+1")
-__xlated("3: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("7: r1 = *(u64 *)(r10 -8)")
+__xlated_both("2: if r0 == 0x2a goto pc+1")
+__xlated_both("3: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(7, 8, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void jump_to_call(void)
 {
@@ -679,10 +686,11 @@ SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (jump_to_fill) main {{.*}} stack 8")
-__xlated("2: if r0 == 0x2a goto pc+4")
-__xlated("3: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("7: r1 = *(u64 *)(r10 -8)")
+__xlated("{{^}}2: if r0 == 0x2a goto pc+4")
+__xlated_alt("{{^}}2: if r0 == 0x2a goto pc+5")
+__xlated_both("3: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(7, 8, "r1 = *(u64 *)(r10 -8)")
 __success
 __naked void jump_to_fill(void)
 {
@@ -706,11 +714,11 @@ SEC("raw_tp")
 __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (unconditional_jump_to_fill) main {{.*}} stack 8")
-__xlated("3: *(u64 *)(r10 -8) = r1")
-__xlated("...")
-__xlated("7: r1 = *(u64 *)(r10 -8)")
-__xlated("8: exit")
-__xlated("9: goto pc-3")
+__xlated_both("3: *(u64 *)(r10 -8) = r1")
+__xlated_both("...")
+__xlated_idx(7, 8, "r1 = *(u64 *)(r10 -8)")
+__xlated_idx(8, 9, "exit")
+__xlated_idx(9, 10, "goto pc-3")
 __success
 __naked void unconditional_jump_to_fill(void)
 {
@@ -736,24 +744,24 @@ __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (may_goto_interaction_x86_64) main {{.*}} stack 24")
 /* may_goto counter at -24 */
-__xlated("0: *(u64 *)(r10 -24) =")
+__xlated_both("0: *(u64 *)(r10 -24) =")
 /* may_goto timestamp at -16 */
-__xlated("1: *(u64 *)(r10 -16) =")
-__xlated("2: r1 = 1")
-__xlated("...")
-__xlated("4: r0 = &(void __percpu *)(r0)")
-__xlated("...")
+__xlated_both("1: *(u64 *)(r10 -16) =")
+__xlated_both("2: r1 = 1")
+__xlated_both("...")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
+__xlated_both("...")
 /* may_goto expansion starts */
-__xlated("6: r12 = *(u64 *)(r10 -24)")
-__xlated("7: if r12 == 0x0 goto pc+6")
-__xlated("8: r12 -= 1")
-__xlated("9: if r12 != 0x0 goto pc+2")
-__xlated("10: r12 = -24")
-__xlated("11: call unknown")
-__xlated("12: *(u64 *)(r10 -24) = r12")
+__xlated_idx(6, 7, "r12 = *(u64 *)(r10 -24)")
+__xlated_idx(7, 8, "if r12 == 0x0 goto pc+6")
+__xlated_idx(8, 9, "r12 -= 1")
+__xlated_idx(9, 10, "if r12 != 0x0 goto pc+2")
+__xlated_idx(10, 11, "r12 = -24")
+__xlated_idx(11, 12, "call unknown")
+__xlated_idx(12, 13, "*(u64 *)(r10 -24) = r12")
 /* may_goto expansion ends */
-__xlated("13: *(u64 *)(r10 -8) = r1")
-__xlated("14: exit")
+__xlated_idx(13, 14, "*(u64 *)(r10 -8) = r1")
+__xlated_idx(14, 15, "exit")
 __success
 __naked void may_goto_interaction_x86_64(void)
 {
@@ -827,28 +835,28 @@ __arch_x86_64
 __log_level(4)
 __msg("subprog 0 (bpf_loop_interaction1) main {{.*}} stack 32")
 __msg("subprog 1 (dummy_loop_callback) static {{.*}} stack 0")
-__xlated("2: r1 = 1")
-__xlated("3: r0 =")
-__xlated("4: r0 = &(void __percpu *)(r0)")
-__xlated("5: r0 = *(u32 *)(r0 +0)")
+__xlated_both("2: r1 = 1")
+__xlated_both("3: r0 =")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
+__xlated_idx(5, 6, "r0 = *(u32 *)(r0 +0)")
 /* bpf_loop params setup */
-__xlated("6: r2 =")
-__xlated("7: r3 = 0")
-__xlated("8: r4 = 0")
-__xlated("...")
+__xlated_idx(6, 7, "r2 =")
+__xlated_idx(7, 8, "r3 = 0")
+__xlated_idx(8, 9, "r4 = 0")
+__xlated_both("...")
 /* ... part of the inlined bpf_loop */
-__xlated("12: *(u64 *)(r10 -32) = r6")
-__xlated("13: *(u64 *)(r10 -24) = r7")
-__xlated("14: *(u64 *)(r10 -16) = r8")
-__xlated("...")
-__xlated("21: call pc+8") /* dummy_loop_callback */
+__xlated_idx(12, 13, "*(u64 *)(r10 -32) = r6")
+__xlated_idx(13, 14, "*(u64 *)(r10 -24) = r7")
+__xlated_idx(14, 15, "*(u64 *)(r10 -16) = r8")
+__xlated_both("...")
+__xlated_idx(21, 22, "call pc+8") /* dummy_loop_callback */
 /* ... last insns of the bpf_loop_interaction1 */
-__xlated("...")
-__xlated("28: r0 = 0")
-__xlated("29: exit")
+__xlated_both("...")
+__xlated_idx(28, 29, "r0 = 0")
+__xlated_idx(29, 30, "exit")
 /* dummy_loop_callback */
-__xlated("30: r0 = 0")
-__xlated("31: exit")
+__xlated_idx(30, 31, "r0 = 0")
+__xlated_idx(31, 32, "exit")
 __success
 __naked int bpf_loop_interaction1(void)
 {
@@ -878,19 +886,19 @@ __log_level(4)
 __msg("subprog 0 (bpf_loop_interaction2) main {{.*}} stack 40")
 __msg("subprog 1 (dummy_loop_callback) static {{.*}} stack 0")
 /* call bpf_get_smp_processor_id */
-__xlated("2: r1 = 42")
-__xlated("3: r0 =")
-__xlated("4: r0 = &(void __percpu *)(r0)")
-__xlated("5: r0 = *(u32 *)(r0 +0)")
+__xlated_both("2: r1 = 42")
+__xlated_both("3: r0 =")
+__xlated_idx(4, 5, "r0 = &(void __percpu *)(r0)")
+__xlated_idx(5, 6, "r0 = *(u32 *)(r0 +0)")
 /* call bpf_get_prandom_u32 */
-__xlated("6: *(u64 *)(r10 -16) = r1")
-__xlated("7: call")
-__xlated("8: r1 = *(u64 *)(r10 -16)")
-__xlated("...")
+__xlated_idx(6, 7, "*(u64 *)(r10 -16) = r1")
+__xlated_idx(7, 8, "call")
+__xlated_idx(8, 9, "r1 = *(u64 *)(r10 -16)")
+__xlated_both("...")
 /* ... part of the inlined bpf_loop */
-__xlated("15: *(u64 *)(r10 -40) = r6")
-__xlated("16: *(u64 *)(r10 -32) = r7")
-__xlated("17: *(u64 *)(r10 -24) = r8")
+__xlated_idx(15, 16, "*(u64 *)(r10 -40) = r6")
+__xlated_idx(16, 17, "*(u64 *)(r10 -32) = r7")
+__xlated_idx(17, 18, "*(u64 *)(r10 -24) = r8")
 __success
 __naked int bpf_loop_interaction2(void)
 {
