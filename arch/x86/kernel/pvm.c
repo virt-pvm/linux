@@ -349,11 +349,7 @@ static noinstr void pvm_handle_INT80_compat(struct pt_regs *regs)
 
 #define SYSVEC(_vector, _function) [_vector - FIRST_SYSTEM_VECTOR] = sysvec_##_function
 
-#define pvm_handle_spurious_interrupt ((idtentry_t)(void *)spurious_interrupt)
-
 static idtentry_t pvm_sysvec_table[NR_SYSTEM_VECTORS] __ro_after_init = {
-	[0 ... NR_SYSTEM_VECTORS-1] = pvm_handle_spurious_interrupt,
-
 	SYSVEC(ERROR_APIC_VECTOR,		error_interrupt),
 	SYSVEC(SPURIOUS_APIC_VECTOR,		spurious_apic_interrupt),
 	SYSVEC(LOCAL_TIMER_VECTOR,		apic_timer_interrupt),
@@ -391,24 +387,20 @@ void __init pvm_install_sysvec(unsigned int sysvec, const idtentry_t handler)
 {
 	if (WARN_ON_ONCE(sysvec < FIRST_SYSTEM_VECTOR))
 		return;
-	if (!WARN_ON_ONCE(pvm_sysvec_table[sysvec - FIRST_SYSTEM_VECTOR] !=
-			  pvm_handle_spurious_interrupt))
+	if (!WARN_ON_ONCE(pvm_sysvec_table[sysvec - FIRST_SYSTEM_VECTOR]))
 		pvm_sysvec_table[sysvec - FIRST_SYSTEM_VECTOR] = handler;
 }
-
-/*
- * some pointers in pvm_sysvec_table are actual spurious_interrupt() who
- * expects the second argument to be the vector.
- */
-typedef void (*idtentry_x_t)(struct pt_regs *regs, int vector);
 
 static __always_inline void pvm_handle_sysvec(struct pt_regs *regs, unsigned long vector)
 {
 	unsigned int index = array_index_nospec(vector - FIRST_SYSTEM_VECTOR,
 						NR_SYSTEM_VECTORS);
-	idtentry_x_t func = (void *)pvm_sysvec_table[index];
+	idtentry_t func = pvm_sysvec_table[index];
 
-	func(regs, vector);
+	if (likely(func))
+		func(regs);
+	else
+		spurious_interrupt(regs, vector);
 }
 
 __visible noinstr void pvm_event(struct pt_regs *regs, u32 vector, u32 errcode)
