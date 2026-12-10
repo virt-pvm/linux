@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0 */
+#include <linux/export.h>
 #include <linux/linkage.h>
 #include <asm/segment.h>
 #include <asm/asm-offsets.h>
@@ -122,6 +123,7 @@ SYM_FUNC_START(pvm_hypercall)
 	popq	%r11
 	RET
 SYM_FUNC_END(pvm_hypercall)
+EXPORT_SYMBOL_GPL(pvm_hypercall)
 
 SYM_FUNC_START(pvm_read_cr2)
 	movq	PER_CPU_VAR(pvm_vcpu_struct + PVCS_cr2), %rax
