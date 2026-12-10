@@ -262,11 +262,11 @@ static noinstr void pvm_bad_event(struct pt_regs *regs, unsigned long vector,
 		unsigned long flags = oops_begin();
 		int sig = SIGKILL;
 
-		pr_alert("BUG: invalid or fatal FRED event;"
+		pr_alert("BUG: invalid or fatal PVM event;"
 			 "vector %lu error 0x%lx at %04x:%016lx\n",
 			 vector, error_code, regs->cs, regs->ip);
 
-		if (__die("Invalid or fatal FRED event", regs, error_code))
+		if (__die("Invalid or fatal PVM event", regs, error_code))
 			sig = 0;
 
 		oops_end(flags, regs, sig);
