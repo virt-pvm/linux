@@ -575,7 +575,7 @@ void pvm_setup_event_handling(void)
  */
 bool __init pvm_kernel_layout_relocate(void)
 {
-	unsigned long area_size;
+	unsigned long area_size, layout_size;
 	unsigned long direct_mapping_size, vmalloc_size;
 	unsigned long vmem_mapping_size, hole_size;
 
@@ -599,6 +599,13 @@ bool __init pvm_kernel_layout_relocate(void)
 		hole_size = HOLE_L4_SIZE;
 	}
 
+	/* Check the whole layout before any address calculation can wrap. */
+	layout_size = direct_mapping_size + vmalloc_size + vmem_mapping_size +
+		      2 * hole_size + PVM_IDENTICAL_AREA_SIZE;
+	if (pvm_range_end <= pvm_range_start ||
+	    pvm_range_end - pvm_range_start < layout_size)
+		panic("The size of the allowed range is too small");
+
 	area_size = max_pfn << PAGE_SHIFT;
 	if (area_size > direct_mapping_size)
 		panic("The memory size is too large for directing mapping area");
@@ -617,8 +624,6 @@ bool __init pvm_kernel_layout_relocate(void)
 	 */
 	cpu_entry_area_base = pvm_range_end - PVM_IDENTICAL_AREA_SIZE;
 	BUILD_BUG_ON(CPU_ENTRY_AREA_MAP_SIZE > PVM_CPU_ENTRY_AREA_MAP_SIZE);
-	if (cpu_entry_area_base < vmemmap_base + vmem_mapping_size)
-		panic("The size of the allowed range is too small");
 
 	return true;
 }
