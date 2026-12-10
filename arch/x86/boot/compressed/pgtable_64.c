@@ -112,6 +112,7 @@ static bool detect_cpuid_la57(void)
 		u32 eax, ebx, ecx, edx;
 
 		eax = 0;
+		ecx = 0;
 		pvm_cpuid(&eax, &ebx, &ecx, &edx);
 		if (eax >= 7) {
 			eax = 7;
