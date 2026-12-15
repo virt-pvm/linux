@@ -12963,7 +12963,7 @@ void kvm_arch_commit_memory_region(struct kvm *kvm,
 	 * the committed layout: the INVALID-phase hook is skipped by
 	 * KVM_MR_FLAGS_ONLY and resolves against the transitional slot.
 	 */
-	if (old)
+	if (old && kvm_x86_ops.vcpu_gpc_refresh)
 		kvm_make_all_cpus_request(kvm, KVM_REQ_GPC_REFRESH);
 }
 
