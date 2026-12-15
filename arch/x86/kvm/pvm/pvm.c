@@ -1254,7 +1254,7 @@ static void pvm_get_segment(struct kvm_vcpu *vcpu,
 			pvm->segments[seg].l = 1;
 			pvm->segments[seg].db = 0;
 		} else {
-			pvm->segments[seg].selector = pvm->hw_cs >> 3;
+			pvm->segments[seg].selector = pvm->hw_cs;
 			pvm->segments[seg].dpl = 3;
 			if (pvm->hw_cs == __USER_CS) {
 				pvm->segments[seg].l = 1;
@@ -1270,7 +1270,7 @@ static void pvm_get_segment(struct kvm_vcpu *vcpu,
 			pvm->segments[seg].selector = kernel_ds_by_msr(pvm->msr_star);
 		} else {
 			pvm->segments[seg].dpl = 3;
-			pvm->segments[seg].selector = pvm->hw_ss >> 3;
+			pvm->segments[seg].selector = pvm->hw_ss;
 		}
 	}
 
