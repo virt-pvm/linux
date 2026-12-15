@@ -283,10 +283,8 @@ static int __init oot_switcher_init(void)
 		return r;
 
 	r = remap_idt(host_mmu_root_pgd, switcher_idt_table);
-	if (r) {
-		free_idt_page_table();
+	if (r)
 		return r;
-	}
 
 	idt_global_was_set = set_idt_global(false);
 	idt_global_cleared = true;
@@ -307,6 +305,7 @@ static void oot_switcher_destroy(void)
 int __init host_mmu_init(void)
 {
 	u64 *host_pgd;
+	int r;
 
 	if (guest_address_space_init() < 0)
 		return -ENOMEM;
@@ -339,7 +338,11 @@ int __init host_mmu_init(void)
 		clone_host_mmu(host_mmu_root_pgd, host_pgd, pml4_index_start, pml4_index_end);
 	}
 
-	return oot_switcher_init();
+	r = oot_switcher_init();
+	if (r)
+		host_mmu_destroy();
+
+	return r;
 }
 
 void host_mmu_destroy(void)
