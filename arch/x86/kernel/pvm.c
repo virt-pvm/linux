@@ -610,9 +610,9 @@ bool __init pvm_kernel_layout_relocate(void)
 		panic("The memory size is too large for directing mapping area");
 
 	vmalloc_base = page_offset_base + direct_mapping_size + hole_size;
-	vmemory_end = vmalloc_base + vmalloc_size;
+	vmemory_end = vmalloc_base + vmalloc_size - 1;
 
-	vmemmap_base = vmemory_end + hole_size;
+	vmemmap_base = vmalloc_base + vmalloc_size + hole_size;
 	area_size = max_pfn * sizeof(struct page);
 	if (area_size > vmem_mapping_size)
 		panic("The memory size is too large for virtual memory mapping area");
